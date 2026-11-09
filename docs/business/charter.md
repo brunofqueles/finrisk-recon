@@ -1,0 +1,212 @@
+# Charter de Negócio — Plataforma de Conciliação Financeira de Pagamentos
+
+**Programa:** FinRisk (guarda-chuva com 6 plataformas) · **Plataforma 1 de 6**
+**Versão:** 0.2 — nome, chave Jira, volumes e meta de aceite confirmados; regras (seção 6) e indicadores (seção 9) ainda em revisão
+**Localização oficial:** repositório GitHub, `docs/business/charter.md` (cópia única; o Confluence apenas referencia)
+**Convenção:** itens marcados **[PREMISSA]** são decisões de laboratório propostas, não fatos de mercado. Itens marcados **[VALIDAR]** dependem de confirmação prática no Databricks Free Edition ou nas ferramentas gratuitas.
+
+---
+
+## 1. Objetivo
+
+Construir uma plataforma de dados que integre informações de diferentes participantes do ecossistema de pagamentos para identificar divergências entre transações **autorizadas, capturadas, liquidadas e efetivamente recebidas**.
+
+A entrega é feita por etapas, com um **MVP funcional** antes de qualquer recurso avançado.
+
+## 2. Problema de negócio
+
+Identificar:
+- valores não recebidos;
+- transações duplicadas;
+- divergências de taxas (MDR);
+- estornos e cancelamentos;
+- atrasos nos repasses.
+
+**Desafio de engenharia:** integrar múltiplas fontes, implementar regras de conciliação parametrizadas, controlar duplicidades, tratar eventos atrasados e manter rastreabilidade financeira.
+
+## 3. Empresa fictícia
+
+| Item | Definição |
+|---|---|
+| Nome | AlfaPay (fictícia) — confirmado |
+| Tipo | Subadquirente de cartões [PREMISSA] |
+| Clientes | Lojistas PME, e-commerce e varejo físico [PREMISSA] |
+| Produtos no MVP | Cartão de débito, crédito à vista e crédito parcelado [PREMISSA] |
+| Fora do MVP | Pix, antecipação de recebíveis, registradoras de recebíveis |
+| Volume simulado | Parametrizável. Início com 10 mil transações/dia em DEV e alvo de 100 mil/dia com 30 dias de histórico — confirmado |
+| Dados | 100% sintéticos (Faker) |
+
+## 4. Fontes de dados
+
+| ID | Fonte | O que representa | Modo | Formato |
+|---|---|---|---|---|
+| S1 | Eventos do gateway | Ciclo de vida da transação: autorizada, capturada, cancelada, estornada | **Streaming** (arquivos chegando continuamente) | JSON |
+| S2 | Arquivo de liquidação da adquirente | O que a adquirente informa que vai pagar, por transação e parcela | **Batch** diário | CSV |
+| S3 | Extrato bancário | O que efetivamente foi creditado na conta | **Batch** diário | CSV |
+| S4 | Cadastros e contratos | Lojistas, taxas (MDR) por produto, bandeira e número de parcelas, calendário de dias úteis | Batch (carga e atualização) | CSV / Delta |
+
+Em fase posterior (R2): S5 — arquivo de chargebacks e disputas da bandeira.
+
+## 5. Modelo conceitual da conciliação (3 vias)
+
+```text
+S1 Transação capturada ──► Liquidação ESPERADA (calculada a partir de S4)
+                                   │
+                                   ├── compara com ──► S2 Liquidação INFORMADA pela adquirente
+                                   │
+                                   └── compara com ──► S3 Crédito RECEBIDO no extrato
+```
+
+Um item só é **CONCILIADO** quando as três pontas existem e batem dentro da tolerância. Quando diverge, o item é classificado pelo **primeiro ponto de quebra**.
+
+## 6. Regras de negócio
+
+| ID | Regra |
+|---|---|
+| RN-01 | **Chave de conciliação:** `transaction_key = hash(merchant_id, nsu, authorization_code)`. Para liquidação por parcela, acrescenta-se `installment_number`. |
+| RN-02 | **Valor líquido esperado da parcela** = valor bruto da parcela − MDR do contrato vigente na data da captura. Arredondamento a 2 casas; o resíduo de centavos vai para a última parcela [PREMISSA]. |
+| RN-03 | **Data de liquidação esperada:** débito em D+1 útil, crédito à vista em D+30, parcela *n* em D+30·n, ajustadas para o próximo dia útil. Parametrizável na tabela de contratos [PREMISSA]. |
+| RN-04 | **Tolerância:** diferença absoluta de até R$ 0,01 por item é considerada conciliada. |
+| RN-05 | **Duplicidade:** mesma `transaction_key` com `event_id` ou arquivo diferente mantém o primeiro registro e marca os demais como duplicados. Um valor nunca é somado duas vezes. |
+| RN-06 | **Atraso:** liquidação esperada que não aparece no extrato após D+1 útil da data esperada vira `ATRASADO`. A tolerância é parametrizável. |
+| RN-07 | **Cancelamentos e estornos:** cancelamento total ou parcial antes da liquidação reduz o valor esperado. Estorno pós-liquidação (ajuste negativo na liquidação seguinte) fica para o R2. |
+| RN-08 | **Eventos tardios:** transações podem chegar com até 7 dias de atraso [PREMISSA]. Ao chegar, o item é reaberto e reconciliado de novo, de forma idempotente. |
+| RN-09 | **Imutabilidade:** a camada Bronze é append-only. Correções geram nova versão na Silver, sem update destrutivo, preservando a trilha de auditoria. |
+| RN-10 | **Registros inválidos** (schema, nulos obrigatórios, valores incoerentes) vão para **quarentena** com o motivo. Não interrompem o pipeline. |
+| RN-11 | **Reprocessamento idempotente:** reexecutar o mesmo dia produz o mesmo resultado, sem duplicar registros. |
+
+## 7. Status de conciliação
+
+| Status | Significado |
+|---|---|
+| `CONCILIADO` | Três pontas existem e batem dentro da tolerância |
+| `PENDENTE_LIQUIDACAO` | Ainda dentro do prazo esperado |
+| `DIVERGENTE_VALOR` | Valor informado ou recebido difere do esperado |
+| `DIVERGENTE_TAXA` | MDR aplicado difere do contratado |
+| `ATRASADO` | Liquidação esperada não recebida após a tolerância |
+| `DUPLICADO` | Repetição de uma chave já processada |
+| `ORFAO_LIQUIDACAO` | Item na liquidação sem transação de origem |
+| `ORFAO_CREDITO` | Crédito no extrato sem item de liquidação correspondente |
+| `CANCELADO` | Transação cancelada antes da liquidação |
+
+## 8. Geração de dados e gabarito
+
+O gerador (Faker) injeta falhas com taxas configuráveis. Valores iniciais propostos [PREMISSA]:
+
+| Cenário injetado | Taxa inicial |
+|---|---|
+| Transações duplicadas | 0,5% |
+| MDR divergente | 1,0% |
+| Valor liquidado a menor | 0,3% |
+| Liquidação atrasada | 1,5% |
+| Registros órfãos | 0,2% |
+| Eventos tardios | 2,0% |
+| Registros inválidos | 0,5% |
+
+Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O motor de conciliação nunca a lê; apenas os testes de validação a usam para medir se o motor encontrou o que foi injetado (recall e precisão por tipo de divergência).
+
+## 9. Indicadores
+
+### Indicadores de negócio
+
+| ID | Indicador | Definição |
+|---|---|---|
+| K1 | Taxa de conciliação automática (valor) | Σ valor conciliado ÷ Σ valor esperado no período |
+| K2 | Taxa de conciliação automática (quantidade) | Itens conciliados ÷ itens esperados |
+| K3 | Valor em divergência | R$ por tipo de status divergente |
+| K4 | Aging de pendências | Valor e quantidade em faixas: 0–1, 2–5, 6–15 e mais de 15 dias |
+| K5 | Take rate efetivo vs contratado | Σ MDR cobrado ÷ Σ bruto, comparado ao contratado, em pontos percentuais |
+| K6 | Atraso médio de liquidação | Dias úteis entre a data esperada e a data do crédito |
+| K7 | Taxa de duplicidade | Itens duplicados ÷ itens recebidos |
+| K8 | Tempo de detecção | Tempo entre a chegada do evento e a atribuição do status |
+
+### Indicadores de plataforma (SLOs propostos) [PREMISSA]
+
+| ID | SLO | Meta inicial |
+|---|---|---|
+| SLO-01 | Frescor da ingestão streaming até a Bronze | p95 ≤ 5 minutos |
+| SLO-02 | Duração do job diário de conciliação | ≤ 30 minutos |
+| SLO-03 | Registros em quarentena | ≤ 1% do volume |
+| SLO-04 | Taxa de sucesso das execuções | ≥ 95% |
+
+## 10. Escopo e roadmap
+
+### MVP (R1) — dentro do escopo
+
+- Gerador de dados com Faker: cadastros, contratos, ciclo de vida de transações, liquidação e extrato, com injeção de falhas e `ground_truth`.
+- Ingestão streaming de S1 e batch de S2, S3 e S4.
+- Arquitetura Medallion (Bronze, Silver e Gold) em Delta Lake, com governança no Unity Catalog.
+- Motor de conciliação 3 vias parametrizado, em Python orientado a objetos com PySpark.
+- Data quality com quarentena de registros inválidos.
+- Tabela de execuções (observabilidade mínima: duração, volumes, falhas).
+- Um dashboard com K1 a K6.
+- CI no GitHub Actions (lint e testes unitários) e promoção DEV → QA → PROD simulada.
+- Documentação: ADRs, dicionário de dados e runbook mínimo.
+
+### Fora do MVP
+
+Pix, antecipação de recebíveis, registradoras de recebíveis, múltiplas adquirentes e bandeiras com formatos distintos, chargebacks, ledger de partidas dobradas, observabilidade avançada, FinOps, lineage avançado, ML, disaster recovery e data mesh.
+
+### Roadmap
+
+| Release | Foco |
+|---|---|
+| **R1 — MVP** | Conciliação 3 vias de cartões, batch e streaming, qualidade, CI e dashboard |
+| **R2** | Chargebacks e disputas (S5), estornos pós-liquidação, ledger de partidas dobradas, observabilidade ampliada |
+| **R3** | FinOps, dataviz avançado, replay e recuperação, contratos de dados avançados |
+
+## 11. Premissas, restrições e itens a validar
+
+**Restrições do projeto**
+- Somente planos gratuitos, exceto o Claude Code (assinatura Pro já disponível).
+- Databricks Free Edition: uso pessoal e educacional, compute serverless com cotas.
+- Dados exclusivamente sintéticos.
+
+**Itens a validar na prática [VALIDAR]**
+
+| ID | Item |
+|---|---|
+| V-01 | Databricks Asset Bundles e Terraform funcionam no Free Edition? |
+| V-02 | É possível criar catálogos e schemas separados por ambiente? Senão, usar prefixo de schema |
+| V-03 | Volumes para landing e checkpoints de streaming |
+| V-04 | Disponibilidade de dashboards e dos recursos de orquestração (jobs) e seus limites |
+| V-05 | Cotas de compute e limite de tarefas concorrentes |
+| V-06 | Integração do Databricks com o GitHub (Git folders) no Free |
+| V-07 | Limites atuais do Jira Free e do Confluence Free (usuários, automações, armazenamento, permissões) |
+
+## 12. Critérios de aceite do MVP
+
+1. O fluxo completo roda de ponta a ponta (geração, ingestão, Bronze, Silver, Gold, dashboard) por job, sem intervenção manual.
+2. O motor detecta ao menos 99% das falhas injetadas de cada tipo, medido contra o `ground_truth` (meta confirmada).
+3. Reprocessar o mesmo dia não gera duplicidade nem altera resultados (RN-11).
+4. Eventos tardios reabrem e atualizam a conciliação corretamente (RN-08).
+5. Registros inválidos ficam em quarentena com motivo (RN-10).
+6. O pipeline de CI passa e bloqueia a promoção quando os testes falham.
+7. Documentação mínima publicada: arquitetura, ADRs, dicionário de dados e runbook.
+
+## 13. Decisões
+
+| ID | Decisão | Status |
+|---|---|---|
+| D-01 | Nome da empresa e chave do projeto no Jira | **Decidido:** AlfaPay; projeto Jira `RECON` |
+| D-02 | Estrutura do Confluence | Proposta: espaço `FINRISK`, com uma seção por plataforma. Confirmar na criação |
+| D-03 | Separação de ambientes | Pendente de V-02: um catálogo por ambiente, ou prefixo de schema |
+| D-04 | Idioma | Proposta: documentação em português do Brasil; código e identificadores em inglês. Confirmar |
+| D-05 | Visibilidade do repositório | Pendente: privado agora e público quando o README estiver apresentável, ou público desde o início |
+| D-06 | Organização dos repositórios | Proposta: um repositório por plataforma do FinRisk; este se chamaria `finrisk-recon`. Confirmar |
+
+## 14. Próximos passos
+
+1. Revisar as seções 6 (regras) e 9 (indicadores) e fechar a v1.0.
+2. Criar o repositório GitHub e versionar este Charter em `docs/business/charter.md`.
+3. Cadastrar Jira Free e Confluence Free; criar o projeto `RECON` e o espaço `FINRISK`.
+4. Blueprint de arquitetura: diagrama, ambientes, layout de armazenamento, modelo de dados e ADRs, incluindo a validação dos itens V-01 a V-06.
+5. Estratégia de engenharia: estrutura do repositório, branches, CI/CD e convenções.
+6. Backlog inicial no Jira: Epics, Stories e Sprint 1.
+
+## 15. Histórico de versões
+
+| Versão | Mudança |
+|---|---|
+| 0.1 | Primeira proposta |
+| 0.2 | Confirmados: nome AlfaPay, chave `RECON`, volumes e meta de detecção de 99%. Adicionados local oficial do documento e a decisão D-06 |
