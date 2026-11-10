@@ -1,7 +1,7 @@
 # Charter de Negócio — Plataforma de Conciliação Financeira de Pagamentos
 
 **Programa:** FinRisk (guarda-chuva com 6 plataformas) · **Plataforma 1 de 6**
-**Versão:** 0.2 — nome, chave Jira, volumes e meta de aceite confirmados; regras (seção 6) e indicadores (seção 9) ainda em revisão
+**Versão:** 1.0 — regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
 **Localização oficial:** repositório GitHub, `docs/business/charter.md` (cópia única; o Confluence apenas referencia)
 **Convenção:** itens marcados **[PREMISSA]** são decisões de laboratório propostas, não fatos de mercado. Itens marcados **[VALIDAR]** dependem de confirmação prática no Databricks Free Edition ou nas ferramentas gratuitas.
 
@@ -155,6 +155,19 @@ Pix, antecipação de recebíveis, registradoras de recebíveis, múltiplas adqu
 | **R2** | Chargebacks e disputas (S5), estornos pós-liquidação, ledger de partidas dobradas, observabilidade ampliada |
 | **R3** | FinOps, dataviz avançado, replay e recuperação, contratos de dados avançados |
 
+### Cronograma
+
+| Item | Definição |
+|---|---|
+| Início | 09/11/2026 |
+| Entrega do MVP (R1) | **11/12/2026** |
+| Dedicação | 7 a 8 horas por dia, de segunda a sexta, exceto feriados |
+| Dias úteis | 24, de 09/11 a 11/12, sem contar 20/11 (Consciência Negra) |
+| Esforço estimado | 116 a 157 horas (estimativa inicial, a recalibrar) |
+| Ponto de controle interno | **30/11:** pipeline funcional de ponta a ponta, com dados gerados e validado contra o `ground_truth` (critérios 1 a 5). Não é uma entrega separada; serve para detectar atraso cedo |
+| Regra de escopo | O escopo do MVP é o descrito neste Charter. Incluir algo novo exige retirar algo de esforço equivalente ou mover a data |
+| Recalibragem | Ao fim da primeira semana de desenvolvimento, comparar as horas reais com a estimativa e ajustar o plano |
+
 ## 11. Premissas, restrições e itens a validar
 
 **Restrições do projeto**
@@ -172,7 +185,7 @@ Pix, antecipação de recebíveis, registradoras de recebíveis, múltiplas adqu
 | V-04 | Disponibilidade de dashboards e dos recursos de orquestração (jobs) e seus limites |
 | V-05 | Cotas de compute e limite de tarefas concorrentes |
 | V-06 | Integração do Databricks com o GitHub (Git folders) no Free |
-| V-07 | Limites atuais do Jira Free e do Confluence Free (usuários, automações, armazenamento, permissões) |
+| V-07 | **Verificado em 10/11/2026.** Jira e Confluence estão no plano Free, confirmado no painel de administração (1 usuário cada). Limites: 10 usuários e 2 GB de armazenamento, com automação limitada. O Jira havia iniciado como Standard (teste) e foi rebaixado para Free |
 
 ## 12. Critérios de aceite do MVP
 
@@ -189,20 +202,22 @@ Pix, antecipação de recebíveis, registradoras de recebíveis, múltiplas adqu
 | ID | Decisão | Status |
 |---|---|---|
 | D-01 | Nome da empresa e chave do projeto no Jira | **Decidido:** AlfaPay; projeto Jira `RECON` |
-| D-02 | Estrutura do Confluence | Proposta: espaço `FINRISK`, com uma seção por plataforma. Confirmar na criação |
+| D-02 | Estrutura do Confluence | **Decidido:** espaço `FINRISK` criado, com uma seção por plataforma |
 | D-03 | Separação de ambientes | Pendente de V-02: um catálogo por ambiente, ou prefixo de schema |
 | D-04 | Idioma | Proposta: documentação em português do Brasil; código e identificadores em inglês. Confirmar |
-| D-05 | Visibilidade do repositório | Pendente: privado agora e público quando o README estiver apresentável, ou público desde o início |
-| D-06 | Organização dos repositórios | Proposta: um repositório por plataforma do FinRisk; este se chamaria `finrisk-recon`. Confirmar |
+| D-05 | Visibilidade do repositório | Privado por ora. Decidir a abertura quando o README estiver apresentável |
+| D-06 | Organização dos repositórios | **Decidido:** um repositório por plataforma; este é `finrisk-recon` |
+| D-07 | Prazo do MVP | **Decidido:** entrega em 11/12/2026, com ponto de controle interno em 30/11 |
 
 ## 14. Próximos passos
 
-1. Revisar as seções 6 (regras) e 9 (indicadores) e fechar a v1.0.
-2. Criar o repositório GitHub e versionar este Charter em `docs/business/charter.md`.
-3. Cadastrar Jira Free e Confluence Free; criar o projeto `RECON` e o espaço `FINRISK`.
-4. Blueprint de arquitetura: diagrama, ambientes, layout de armazenamento, modelo de dados e ADRs, incluindo a validação dos itens V-01 a V-06.
-5. Estratégia de engenharia: estrutura do repositório, branches, CI/CD e convenções.
-6. Backlog inicial no Jira: Epics, Stories e Sprint 1.
+1. Versionar o Charter v1.0 por Pull Request.
+2. Conectar o Jira ao GitHub e testar com um item descartável.
+3. Confluence: página inicial do espaço `FINRISK` com o resumo do projeto e o link do Charter no GitHub.
+4. Jira: criar os Epics do MVP a partir deste Charter e limpar os itens de exemplo.
+5. Blueprint de arquitetura: diagrama, ambientes, layout de armazenamento, modelo de dados e ADRs, incluindo a validação dos itens V-01 a V-06.
+6. Estratégia de engenharia: estrutura do repositório, branches, CI/CD e convenções.
+7. Stories e Sprint 1 no Jira, depois do Blueprint.
 
 ## 15. Histórico de versões
 
@@ -210,3 +225,4 @@ Pix, antecipação de recebíveis, registradoras de recebíveis, múltiplas adqu
 |---|---|
 | 0.1 | Primeira proposta |
 | 0.2 | Confirmados: nome AlfaPay, chave `RECON`, volumes e meta de detecção de 99%. Adicionados local oficial do documento e a decisão D-06 |
+| 1.0 | Regras e indicadores validados. Adicionados cronograma, regra de escopo e ponto de controle em 30/11. V-07 verificado. Decisões D-02, D-06 e D-07 fechadas |
