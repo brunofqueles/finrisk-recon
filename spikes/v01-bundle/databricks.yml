@@ -1,0 +1,38 @@
+bundle:
+  name: finrisk-recon-v01
+
+variables:
+  catalog:
+    description: Catálogo do ambiente (um valor por target)
+
+targets:
+  dev:
+    default: true
+    mode: development
+    variables:
+      catalog: recon_dev
+
+  qa:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: recon_qa
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      catalog: recon_prod
+
+resources:
+  jobs:
+    hello_recon:
+      name: hello-recon-${bundle.target}
+      tasks:
+        - task_key: hello
+          notebook_task:
+            notebook_path: ./src/hello_recon.py
+            base_parameters:
+              catalog: ${var.catalog}
