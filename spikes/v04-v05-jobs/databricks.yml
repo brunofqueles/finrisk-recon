@@ -1,0 +1,81 @@
+include:
+  - resources/*.yml
+
+bundle:
+  name: finrisk-recon-v04
+
+targets:
+  dev:
+    default: true
+    mode: development
+
+  qa:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+
+resources:
+  jobs:
+    orquestracao:
+      name: orquestracao-teste
+      schedule:
+        quartz_cron_expression: "0 * * * * ?"
+        timezone_id: America/Sao_Paulo
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: extrair
+          notebook_task:
+            notebook_path: ./src/tarefa.py
+            base_parameters:
+              etapa: extrair
+        - task_key: transformar
+          depends_on:
+            - task_key: extrair
+          notebook_task:
+            notebook_path: ./src/tarefa.py
+            base_parameters:
+              etapa: transformar
+
+    paralelismo:
+      name: paralelismo-teste
+      tasks:
+        - task_key: t1
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t1
+        - task_key: t2
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t2
+        - task_key: t3
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t3
+        - task_key: t4
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t4
+        - task_key: t5
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t5
+        - task_key: t6
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t6
+        - task_key: t7
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t7
+        - task_key: t8
+          notebook_task:
+            notebook_path: ./src/espera.py
+            base_parameters:
+              etapa: t8
