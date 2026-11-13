@@ -1,0 +1,80 @@
+# Guia do dia a dia
+
+Como operar o repositório no dia a dia: onde fazer cada coisa, o ciclo Git, o ciclo do bundle no Databricks e as armadilhas já vividas. As regras de nome (branch, commit, PR) estão em [CONTRIBUTING.md](../../CONTRIBUTING.md); aqui está o passo a passo.
+
+## 1. Onde fazer cada coisa
+
+| Onde | Para quê |
+|---|---|
+| PowerShell | Comandos Git, Databricks CLI (`databricks bundle ...`) e navegação entre pastas |
+| VS Code | Criar e editar arquivos; conferir o texto antes de salvar |
+| Databricks (navegador) | Conferir o resultado: jobs, execuções, dashboards e tabelas |
+| GitHub | Abrir o PR, fazer o merge e apagar a branch |
+| Jira | Status da história e comentário final com o tempo real (`Real: Xh`) |
+| claude.ai | Orientação passo a passo; com o conector Atlassian, também atualiza o Jira |
+
+Cada passo do projeto começa informando o "Onde". Se o passo diz PowerShell, o comando não vale no VS Code.
+
+## 2. Ciclo Git de uma história
+
+Regra: uma história, uma branch, um PR. Todos os comandos rodam na **raiz do repositório** (o prompt termina em `finrisk-recon>`).
+
+1. Atualizar a main e criar a branch. A chave da branch é a da história no Jira:
+```powershell
+git switch main
+git pull
+git switch -c feat/RECON-NN-descricao-curta
+```
+2. Trabalhar nos arquivos e conferir o estado com `git status`.
+3. Preparar e registrar. A mensagem é em PT-BR, começa com um verbo e termina com a chave da história:
+```powershell
+git add <arquivos>
+git commit -m "Descrever o que mudou (RECON-NN)"
+```
+4. Enviar. O primeiro push da branch mostra no terminal o link para abrir o PR:
+```powershell
+git push -u origin feat/RECON-NN-descricao-curta
+```
+5. No GitHub: abrir o PR (título = commit principal, preencher o modelo), fazer o merge e apagar a branch.
+6. Sincronizar o local e apagar a branch local:
+```powershell
+git switch main
+git pull
+git branch -d feat/RECON-NN-descricao-curta
+```
+7. No Jira: comentar com `Real: Xh` e mover a história para "Concluído".
+
+## 3. Ciclo do bundle (Databricks)
+
+Os comandos `databricks bundle` precisam rodar **na pasta que contém o `databricks.yml`**. Fora dela, o erro é `Unable to locate the bundle root: databricks.yml not found`. Hoje o único bundle é o do spike (`spikes/v04-v05-jobs`); o bundle oficial, na raiz do repositório, está previsto no épico E2.
+
+Sequência, sempre com o perfil:
+```powershell
+databricks bundle validate --profile finrisk-free
+databricks bundle deploy --target dev --profile finrisk-free
+databricks bundle run <chave-do-job> --target dev --profile finrisk-free
+databricks bundle destroy --target dev --profile finrisk-free
+```
+
+| Comando | Altera o Databricks? | O que faz |
+|---|---|---|
+| `validate` | Não | Confere a configuração (só lê) |
+| `summary` | Não | Mostra os recursos do bundle (só lê) |
+| `deploy` | Sim | Cria ou atualiza jobs, dashboards e demais recursos do bundle |
+| `run` | Sim | Executa um job e consome compute (há limites na Free Edition) |
+| `destroy` | Sim | Remove os recursos criados pelo bundle; pede confirmação |
+
+Pontos de atenção:
+
+- No target `dev` (modo development), os nomes ganham o prefixo `[dev <usuário>]` e os agendamentos nascem pausados.
+- O deploy de um dashboard cria e publica o dashboard. O efeito do `destroy` sobre dashboards ainda não foi testado.
+- Limites da Free Edition e itens não testados: ver `docs/validation/v-04-v-05-jobs-dashboards-limites.md`.
+
+## 4. Armadilhas já vividas
+
+- **Copiar a saída antes do prompt voltar.** Espere aparecer de novo `PS C:\...>` e só então copie o resultado.
+- **Comando na pasta errada.** O prompt mostra a pasta atual. O Git exige a raiz do repositório; o bundle exige a pasta do `databricks.yml`. Já aconteceu de criar arquivos na pasta pessoal em vez do repositório.
+- **Mais de uma janela do VS Code.** Mantenha uma só, aberta no repositório; com várias, é fácil editar o arquivo na janela errada.
+- **Pastas compactadas no VS Code.** O Explorer mostra pastas de um único filho em uma linha só (ex.: `docs / runbook`), e o clique direito pode apontar para uma pasta diferente da esperada. Na dúvida, crie pelo PowerShell com `New-Item` e confira o caminho na barra acima do editor.
+- **Segredos.** Nunca versionar tokens, senhas ou o arquivo `~/.databrickscfg`.
+- **Avisos de LF/CRLF do Git no Windows** (`LF will be replaced by CRLF`) são inofensivos e não exigem ação.
