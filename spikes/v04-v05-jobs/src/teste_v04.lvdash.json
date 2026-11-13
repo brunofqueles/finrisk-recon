@@ -1,0 +1,81 @@
+{
+  "datasets": [
+    {
+      "displayName": "Daily Aggregated Database Usage Summary",
+      "name": "d2ff31ba",
+      "queryLines": [
+        "SELECT usage_date, SUM(usage_quantity) AS dbus\r\n",
+        "FROM system.billing.usage\r\n",
+        "GROUP BY usage_date\r\n",
+        "ORDER BY usage_date"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "displayName": "Untitled page",
+      "layout": [
+        {
+          "position": {
+            "height": 6,
+            "width": 12,
+            "x": 0,
+            "y": 0
+          },
+          "widget": {
+            "name": "137f9ac7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "d2ff31ba",
+                  "disaggregated": false,
+                  "fields": [
+                    {
+                      "expression": "DATE_TRUNC(\"MONTH\", `usage_date`)",
+                      "name": "monthly(usage_date)"
+                    },
+                    {
+                      "expression": "SUM(`dbus`)",
+                      "name": "sum(dbus)"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "data": {
+                "queryName": "main_query"
+              },
+              "encodings": {
+                "x": {
+                  "fieldName": "monthly(usage_date)",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(dbus)",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                }
+              },
+              "version": 3,
+              "widgetType": "bar"
+            }
+          }
+        }
+      ],
+      "layoutVersion": "GRID_V1",
+      "name": "e0f14f09",
+      "pageType": "PAGE_TYPE_CANVAS"
+    }
+  ],
+  "uiSettings": {
+    "applyModeEnabled": false,
+    "theme": {
+      "widgetHeaderAlignment": "ALIGNMENT_UNSPECIFIED"
+    }
+  }
+}

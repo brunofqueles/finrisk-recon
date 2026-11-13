@@ -1,0 +1,6 @@
+resources:
+  dashboards:
+    teste_v04:
+      display_name: "teste-v04"
+      warehouse_id: 34b1a397b50ec474
+      file_path: ../src/teste_v04.lvdash.json
