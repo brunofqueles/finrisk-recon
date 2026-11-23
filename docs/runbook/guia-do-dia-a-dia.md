@@ -46,7 +46,7 @@ git branch -d feat/RECON-NN-descricao-curta
 
 ## 3. Ciclo do bundle (Databricks)
 
-Os comandos `databricks bundle` precisam rodar **na pasta que contém o `databricks.yml`**. Fora dela, o erro é `Unable to locate the bundle root: databricks.yml not found`. Hoje o único bundle é o do spike (`spikes/v04-v05-jobs`); o bundle oficial, na raiz do repositório, está previsto no épico E2.
+Os comandos `databricks bundle` precisam rodar **na pasta que contém o `databricks.yml`**. Fora dela, o erro é `Unable to locate the bundle root: databricks.yml not found`. Hoje os bundles são os dos spikes (`spikes/v01-bundle` e `spikes/v04-v05-jobs`), cada um com o seu `databricks.yml`; o bundle oficial, na raiz do repositório, está previsto no épico E2.
 
 Sequência, sempre com o perfil:
 ```powershell
@@ -67,7 +67,7 @@ databricks bundle destroy --target dev --profile finrisk-free
 Pontos de atenção:
 
 - No target `dev` (modo development), os nomes ganham o prefixo `[dev <usuário>]` e os agendamentos nascem pausados.
-- O deploy de um dashboard cria e publica o dashboard. O efeito do `destroy` sobre dashboards ainda não foi testado.
+- O deploy de um dashboard cria e publica o dashboard. O `destroy` envia o dashboard para a lixeira do Databricks, e não o apaga de vez.
 - Limites da Free Edition e itens não testados: ver `docs/validation/v-04-v-05-jobs-dashboards-limites.md`.
 
 ## 4. Armadilhas já vividas

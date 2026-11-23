@@ -25,8 +25,12 @@ O contexto é a **AlfaPay**, uma subadquirente de cartões **fictícia**. Todos 
 
 ## Status
 
-Em desenvolvimento. Entrega do MVP prevista para **11/12/2026**.
+Em desenvolvimento. Entrega do MVP (R1) prevista para **15/01/2027**, após o re-baseline de 23/11/2026. A data-base original era 11/12/2026.
 
 ## Documentação
 
 - [Charter de negócio](docs/business/charter.md): objetivo, fontes de dados, regras de conciliação, indicadores, escopo e decisões.
+- [Como contribuir](CONTRIBUTING.md): estrutura do repositório e convenções de branch, commit e PR.
+- [Guia do dia a dia](docs/runbook/guia-do-dia-a-dia.md): ciclo Git, ciclo do bundle e armadilhas já vividas.
+- [Validações](docs/validation/): evidência das validações V-NN feitas no Databricks Free Edition.
+- [ADRs](docs/architecture/adr/): decisões de arquitetura.
