@@ -22,6 +22,9 @@
 - Dashboard como código funciona: `databricks bundle generate dashboard --existing-id` gera `resources/*.dashboard.yml` e `src/*.lvdash.json`. É preciso adicionar `include: resources/*.yml` ao `databricks.yml`.
 - O deploy criou `[dev <usuário>] teste-v04` e já o publicou (revisão publicada criada menos de 1 s depois), com `embed_credentials: false`. A definição retornada pela API é igual ao arquivo versionado.
 - O `warehouse_id` fica fixo no YAML e é específico do workspace. A consulta usa o nome completo da tabela, sem parâmetro de catálogo.
+- Verificado na interface em 13/11/2026: o dashboard criado pelo bundle abre e mostra o gráfico com dados, em modo rascunho ("Edit draft"). Ao contrário dos jobs, ele não fica bloqueado para edição, e não aparece aviso de que é gerenciado pelo bundle.
+- A versão publicada do dashboard do bundle foi verificada só pela API, não na interface.
+- `bundle destroy` envia o dashboard para a lixeira (`lifecycle_state: TRASHED`, em `/Users/<usuário>/Trash/`) e não o apaga de vez. Depois disso, `databricks lakeview get-published` falha, porque o estado `TRASHED` não é aceito (apenas `ACTIVE`).
 
 ## Implicações para o projeto
 
@@ -30,13 +33,15 @@
 - Nos jobs de produção, o nome deve incluir o target, porque o prefixo automático só existe em dev.
 - O desenho de paralelismo deve respeitar o limite de 5 tarefas concorrentes, compartilhado com os outros projetos do workspace.
 - É preciso etiquetar (tags) os jobs do RECON, porque as tabelas de consumo cobrem o workspace inteiro.
+- Como o dashboard do bundle é editável na interface, edições manuais podem divergir do código. A alteração deve ser feita pelo repositório.
 
 ## Não testado
 
 - Cota diária de compute (valor desconhecido; pela documentação, ao exceder, o compute fica indisponível pelo resto do dia).
 - Um pipeline ativo por tipo; agendamentos abaixo de 1 minuto; efeito da verificação de identidade pelo LinkedIn nos limites.
-- Aparência do dashboard criado pelo bundle na interface (renderização e bloqueio de edição), por indisponibilidade do login em 13/11/2026.
-- Opção `embed_credentials` por target, deploy do dashboard em qa e prod, e o efeito do `bundle destroy` sobre o dashboard.
+- Versão publicada do dashboard do bundle vista na interface (só foi verificada pela API).
+- Opção `embed_credentials` por target e deploy do dashboard em qa e prod.
+- Restauração do dashboard a partir da lixeira e o prazo de retenção da lixeira; efeito de um novo `deploy` sobre edições manuais feitas na interface.
 - Agendamento e materialização de dashboards; tags de custo nos jobs.
 
 ## Evidência
