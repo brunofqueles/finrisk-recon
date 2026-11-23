@@ -1,7 +1,7 @@
 # Charter de Negócio — Plataforma de Conciliação Financeira de Pagamentos
 
 **Programa:** FinRisk (guarda-chuva com 6 plataformas) · **Plataforma 1 de 6**
-**Versão:** 2.0 — escopo do R1 ampliado, roadmap em quatro releases e decisão "qualidade acima do prazo" (11/11/2026). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
+**Versão:** 2.1 — re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). O escopo do R1 não muda em relação à v2.0 (ampliado em 11/11/2026 pela decisão "qualidade acima do prazo"). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
 **Localização oficial:** repositório GitHub, `docs/business/charter.md` (cópia única; o Confluence apenas referencia)
 **Convenção:** itens marcados **[PREMISSA]** são decisões de laboratório propostas, não fatos de mercado. Itens marcados **[VALIDAR]** dependem de confirmação prática no Databricks Free Edition ou nas ferramentas gratuitas.
 
@@ -141,7 +141,7 @@ Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O mot
 - Motor de conciliação 3 vias parametrizado, em Python orientado a objetos com PySpark.
 - Contratos de dados leves das fontes S1 a S4 (campos, tipos, obrigatoriedade, domínios e chaves), versionados no repositório.
 - Data quality com quarentena de registros inválidos e regras campo a campo (tipo, obrigatoriedade, domínio) derivadas dos contratos de dados.
-- Linhagem básica fonte → Bronze → Silver → Gold, documentada e, se o Free Edition permitir (V-08), conferida no Catalog.
+- Linhagem básica fonte → Bronze → Silver → Gold, documentada e conferida no Catalog (a V-08 confirmou a linhagem automática em notebook; falta conferir em jobs e pipelines).
 - Baselines: de projeto (plano original e re-baseline) e de dados (volumes e taxas de falha).
 - Tabela de execuções (observabilidade mínima: duração, volumes, falhas e bytes por tabela, como insumo do modelo de custos do R2).
 - Um dashboard com K1 a K6.
@@ -169,15 +169,16 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 |---|---|
 | Início | 09/11/2026 |
 | Data-base original do R1 | **11/12/2026**, mantida como linha de base para medir desvio |
-| Nova data do R1 | **A definir** na recalibragem de 13/11/2026, como re-baseline registrado, com o motivo (D-10) |
-| Sprints | Semanais, de segunda a sexta (D-08). No plano original: Sprint 1 (09–13/11), Sprint 2 (16–20/11), Sprint 3 (23–27/11), Sprint 4 (30/11–04/12) e Sprint 5 (07–11/12). Os sprints seguintes são definidos no re-baseline |
+| Re-baseline do R1 | **15/01/2027**, registrado em 23/11/2026 (D-10). Risco declarado até **01/02/2027**. Motivos: escopo ampliado na v2.0, capacidade reduzida de 7 a 8 para 5 horas por dia (outro projeto), Sprint 2 não executada e pausa de 21 a 25/12 |
+| Sprints | Semanais, de segunda a sexta (D-08). Sprint 1 (09–13/11), concluída; Sprint 2 (16–20/11), não executada; Sprint 3 (23–27/11), em andamento; Sprint 4 (30/11–04/12); Sprint 5 (07–11/12); Sprint 6 (14–18/12); sem sprint de 21 a 25/12; Sprint 7 (28/12–01/01); Sprint 8 (04–08/01); Sprint 9 (11–15/01) |
 | Unidade de estimativa | 1 ponto = 1 hora estimada (D-09) |
-| Dedicação | 7 a 8 horas por dia, de segunda a sexta, exceto feriados |
-| Dias úteis | 24, de 09/11 a 11/12, sem contar 20/11 (Consciência Negra) |
-| Esforço estimado | 116 a 157 horas (estimativa inicial, a recalibrar) |
-| Ponto de controle interno | **30/11 (sujeito ao re-baseline):** pipeline funcional de ponta a ponta, com dados gerados e validado contra o `ground_truth` (critérios 1 a 5). Não é uma entrega separada; serve para detectar atraso cedo |
+| Dedicação | De 09 a 13/11/2026: 7 a 8 horas por dia. A partir de 23/11/2026: **5 horas por dia**, de segunda a sexta, exceto feriados e a pausa de 21 a 25/12 (retorno em 28/12) |
+| Dias úteis | 33, de 24/11/2026 a 15/01/2027 (sem 21 a 25/12 e sem 01/01), o que dá **165 horas** de capacidade |
+| Esforço estimado | 116 a 157 horas na estimativa inicial, a recalibrar. Até 27/11/2026 os épicos E2 a E8 são quebrados em histórias com estimativa, e o total é comparado com as 165 horas de capacidade |
+| Resultado da Sprint 1 | 6 histórias concluídas (12 pontos), com 10,8 horas reais contra 12 estimadas (0,9×). A amostra é pequena e heterogênea, e não sustenta ainda um fator de correção |
+| Ponto de controle interno | O ponto de 30/11 foi encerrado no re-baseline. O novo ponto de controle é definido até 27/11/2026, junto com a quebra dos épicos |
 | Regra de escopo | O escopo do R1 é o descrito neste Charter. Incluir algo novo exige retirar algo de esforço equivalente ou mover a data. Desde a v2.0, mover a data é permitido, desde que registrado (D-10). Regra de parada: o que não contribui para um critério de aceite da release vai para o backlog da release seguinte |
-| Recalibragem | Ao fim da primeira semana de desenvolvimento, comparar as horas reais com a estimativa e ajustar o plano |
+| Recalibragem | A primeira recalibragem estava prevista para 13/11/2026 e foi feita em 23/11/2026, depois da Sprint 2 não executada: horas reais contra a estimativa, resultados das validações e nova data do R1 |
 
 ## 11. Premissas, restrições e itens a validar
 
@@ -188,17 +189,20 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 
 **Itens a validar na prática [VALIDAR]**
 
-| ID | Item |
-|---|---|
-| V-01 | Databricks Asset Bundles e Terraform funcionam no Free Edition? |
-| V-02 | É possível criar catálogos e schemas separados por ambiente? Senão, usar prefixo de schema |
-| V-03 | Volumes para landing e checkpoints de streaming |
-| V-04 | Disponibilidade de dashboards e dos recursos de orquestração (jobs) e seus limites |
-| V-05 | Cotas de compute e limite de tarefas concorrentes |
-| V-06 | Integração do Databricks com o GitHub (Git folders) no Free |
-| V-07 | **Verificado em 10/11/2026.** Jira e Confluence estão no plano Free, confirmado no painel de administração (1 usuário cada). Limites: 10 usuários e 2 GB de armazenamento, com automação limitada. O Jira havia iniciado como Standard (teste) e foi rebaixado para Free |
-| V-08 | O Catalog do Free Edition mostra linhagem de tabelas automaticamente? |
-| V-09 | Há tabelas de sistema com dados de consumo e custo disponíveis no Free Edition? (insumo do modelo de custos do R2) |
+Os registros ficam em `docs/validation/`.
+
+| ID | Item | Situação em 23/11/2026 |
+|---|---|---|
+| V-01 | Databricks Asset Bundles e Terraform funcionam no Free Edition? | **Verificado em 12/11/2026 (RECON-16).** Um bundle com três targets (dev, qa e prod) roda no mesmo workspace, com o catálogo escolhido por variável. O provedor Terraform direto e a autenticação sem navegador não foram testados. Registro: `docs/validation/v-01-asset-bundles.md` |
+| V-02 | É possível criar catálogos e schemas separados por ambiente? Senão, usar prefixo de schema | **Verificado em 11/11/2026 (RECON-14).** O Free cria catálogo, schema e Volume, o que sustenta a D-03. Registro: `docs/validation/v-02-v-03-catalogos-volumes-streaming.md` |
+| V-03 | Volumes para landing e checkpoints de streaming | **Verificado em 11/11/2026 (RECON-14).** JSON em Volume e streaming com checkpoint em Volume funcionam com `Trigger.AvailableNow`; streaming sem trigger falha na serverless, então o streaming é incremental por micro-lotes. Registro: `docs/validation/v-02-v-03-catalogos-volumes-streaming.md` |
+| V-04 | Disponibilidade de dashboards e dos recursos de orquestração (jobs) e seus limites | **Verificado em 12 e 13/11/2026 (RECON-15).** Jobs com dependências, agendamento por cron e dashboard como código no bundle funcionam. Jobs de bundle ficam bloqueados na interface; o dashboard fica editável. Registro: `docs/validation/v-04-v-05-jobs-dashboards-limites.md` |
+| V-05 | Cotas de compute e limite de tarefas concorrentes | **Verificado em 12 e 13/11/2026 (RECON-15).** Limite de 5 tarefas concorrentes por conta e um SQL warehouse 2X-Small. A cota diária de compute não foi testada. Registro: `docs/validation/v-04-v-05-jobs-dashboards-limites.md` |
+| V-06 | Integração do Databricks com o GitHub (Git folders) no Free | **Verificado em 11/11/2026.** Clone, commit, push e pull funcionam no Git folder, com o token fine-grained escolhido em Git settings. Registro: `docs/validation/v-06-git-folder.md` |
+| V-07 | Plano do Jira e do Confluence | **Verificado em 10/11/2026.** Jira e Confluence estão no plano Free, confirmado no painel de administração (1 usuário cada). Limites: 10 usuários e 2 GB de armazenamento, com automação limitada. O Jira havia iniciado como Standard (teste) e foi rebaixado para Free |
+| V-08 | O Catalog do Free Edition mostra linhagem de tabelas automaticamente? | **Verificado em 11/11/2026 (RECON-22).** Há linhagem automática por tabela e por coluna, do Volume até a tabela de destino. Testada só com notebook; jobs e pipelines ainda não. Registro: `docs/validation/v-08-v-09-linhagem-e-consumo.md` |
+| V-09 | Há tabelas de sistema com dados de consumo e custo disponíveis no Free Edition? (insumo do modelo de custos do R2) | **Verificado em 11/11/2026 (RECON-22).** As tabelas `system.billing` (consumo e preço de lista), `lakeflow`, `query` e `access` existem e têm cerca de 15 meses de dados. Cobrem o workspace inteiro (exige tags nos jobs) e a publicação do consumo tem atraso (exige telemetria própria). Registro: `docs/validation/v-08-v-09-linhagem-e-consumo.md` |
+| V-10 | O CLI e o bundle autenticam sem navegador (token ou service principal), e o GitHub Actions executa `validate` e `deploy` do bundle no Free? | **Pendente (RECON-24, Sprint 3).** A V-01 usou apenas o login OAuth pelo navegador |
 
 ## 12. Critérios de aceite do R1 (MVP maduro)
 
@@ -211,7 +215,7 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 7. Documentação mínima publicada: arquitetura, ADRs, dicionário de dados e runbook.
 8. Os contratos de dados das fontes S1 a S4 estão versionados no repositório e a ingestão valida os dados contra eles.
 9. As regras de qualidade campo a campo (tipo, obrigatoriedade, domínio) rodam na Silver, e o resultado por regra fica registrado.
-10. A linhagem fonte → Bronze → Silver → Gold está documentada e conferida (automaticamente, se V-08 confirmar).
+10. A linhagem fonte → Bronze → Silver → Gold está documentada e conferida no Catalog (a V-08 confirmou a linhagem automática em notebook; falta conferir em jobs e pipelines).
 11. Os baselines de volume e de taxas de falha estão definidos e registrados.
 12. A telemetria por execução (duração, linhas e bytes por tabela) está registrada, como insumo do modelo de custos do R2.
 
@@ -221,26 +225,26 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 |---|---|---|
 | D-01 | Nome da empresa e chave do projeto no Jira | **Decidido:** AlfaPay; projeto Jira `RECON` |
 | D-02 | Estrutura do Confluence | **Decidido:** espaço `FINRISK` criado, com uma seção por plataforma |
-| D-03 | Separação de ambientes | Pendente de V-02: um catálogo por ambiente, ou prefixo de schema |
-| D-04 | Idioma | Proposta: documentação em português do Brasil; código e identificadores em inglês. Confirmar |
+| D-03 | Separação de ambientes | **Decidido (ADR-0001):** um catálogo por ambiente (dev, qa e prod) no mesmo workspace, após a V-01 e a V-02. Ver `docs/architecture/adr/0001-ambientes-catalogo-por-ambiente.md` |
+| D-04 | Idioma | **Decidido:** documentação em português do Brasil; código e identificadores em inglês. Registrado em `CONTRIBUTING.md` (RECON-20) |
 | D-05 | Visibilidade do repositório | Privado por ora. Decidir a abertura quando o README estiver apresentável |
 | D-06 | Organização dos repositórios | **Decidido:** um repositório por plataforma; este é `finrisk-recon` |
-| D-07 | Prazo do MVP | **Revisto pela D-10:** 11/12/2026 passa a ser a data-base original; a nova data é definida em 13/11/2026. O ponto de controle de 30/11 fica sujeito ao re-baseline |
+| D-07 | Prazo do MVP | **Revisto pela D-10:** 11/12/2026 é a data-base original. O re-baseline do R1 é 15/01/2027, registrado em 23/11/2026, com risco declarado até 01/02/2027. O ponto de controle de 30/11 foi encerrado |
 | D-08 | Cadência de sprints | **Decidido:** sprints semanais, de segunda a sexta |
 | D-09 | Unidade de estimativa | **Decidido:** 1 ponto = 1 hora estimada. O tempo real é anotado em comentário em cada item concluído |
-| D-10 | Qualidade acima do prazo | **Decidido em 11/11/2026:** o escopo do R1 foi ampliado com governança de dados e telemetria; o prazo é consequência da qualidade. A nova data é definida na recalibragem de 13/11/2026 como re-baseline registrado, mantendo 11/12 como data-base original. Regra de parada na seção 10 |
+| D-10 | Qualidade acima do prazo | **Decidido em 11/11/2026:** o escopo do R1 foi ampliado com governança de dados e telemetria; o prazo é consequência da qualidade. A recalibragem prevista para 13/11/2026 foi feita em 23/11/2026 e fixou o re-baseline do R1 em 15/01/2027, mantendo 11/12/2026 como data-base original. Regra de parada na seção 10 |
 | D-11 | Estrutura de releases | **Decidido:** R1 MVP maduro; R2 FinOps e observabilidade; R3 domínio financeiro avançado; R4 maturidade |
-| D-12 | Provedor de referência do modelo de custos | Pendente: Azure (como nas planilhas-base) ou AWS. Decidir antes do R2 |
+| D-12 | Provedor de referência do modelo de custos | **Decidido em 11/11/2026 (RECON-22):** AWS. O Free Edition roda na AWS (região us-east-2), e a V-09 mostra que o custo de referência vem de DBU × preço de lista nessa região. O ADR fica na RECON-23 |
 
 ## 14. Próximos passos
 
-**Concluído até 11/11/2026:** Charter v1.0 versionado; Jira conectado ao GitHub e testado; página inicial do Confluence; épicos E1 a E8, sprints semanais e Sprint 1 planejado.
+**Concluído até 23/11/2026:** Jira conectado ao GitHub; épicos E1 a E8; Sprint 1 concluída (6 histórias, 12 pontos); validações V-01 a V-09 registradas em `docs/validation/`; estrutura do repositório e convenções (`CONTRIBUTING.md`, modelo de PR e runbook); ADR-0000 (modelo) e ADR-0001 (ambientes).
 
-1. Sprint 1: validações V-01 a V-06 (e V-08 e V-09) no Databricks Free, blueprint (arquitetura, ambientes, modelo de dados, ADRs) e estrutura do repositório com convenções.
-2. Contratos de dados e regras de qualidade das fontes S1 a S4, em novo épico de governança de dados.
-3. Recalibragem em 13/11/2026: horas reais contra a estimativa, resultados das validações, nova data do R1 e criação dos épicos de governança de dados e de FinOps.
+1. Sprint 3 (23–27/11): V-10 (RECON-24), arquitetura de ambientes com o layout de catálogos, schemas e Volumes (RECON-17), ADRs restantes (RECON-19 e RECON-23) e modelo de dados (RECON-18, que pode passar para a Sprint 4).
+2. Até 27/11: quebrar os épicos E2 a E8 em histórias com estimativa, revalidar a data de 15/01/2027, definir o novo ponto de controle interno e criar os épicos de governança de dados e de FinOps.
+3. Verificar cedo o que as validações deixaram em aberto: cota diária de compute e volume (V-05), tags de custo nos jobs (V-09), catálogo parametrizado no dashboard do bundle (V-04) e a forma de empacotar o código, a decidir por ADR antes do épico E2.
 4. Estratégia de engenharia: branches, CI/CD e promoção entre ambientes (épico E2).
-5. Conectar o Databricks ao GitHub por Git folder (V-06).
+5. Contratos de dados e regras de qualidade das fontes S1 a S4, no épico de governança de dados.
 
 ## 15. Histórico de versões
 
@@ -250,3 +254,4 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 | 0.2 | Confirmados: nome AlfaPay, chave `RECON`, volumes e meta de detecção de 99%. Adicionados local oficial do documento e a decisão D-06 |
 | 1.0 | Regras e indicadores validados. Adicionados cronograma, regra de escopo e ponto de controle em 30/11. V-07 verificado. Decisões D-02, D-06 e D-07 fechadas |
 | 2.0 | Escopo do R1 ampliado (governança de dados e telemetria de custo). Roadmap em quatro releases (R1 a R4); chargebacks e estornos pós-liquidação movidos para o R3. Critérios de aceite 8 a 12. V-08 e V-09 adicionados. Decisões D-08 a D-12; D-07 revista. Nota de vocabulário entre contrato de dados e contrato comercial. Data do R1 passa a re-baseline na recalibragem de 13/11 |
+| 2.1 | Re-baseline do R1 para 15/01/2027, mantida a data-base original de 11/12/2026, com risco declarado até 01/02/2027. Capacidade de 5 horas por dia e pausa de 21 a 25/12; sprints 6 a 9. Resultados das validações V-01 a V-09 e inclusão da V-10. Decisões D-03, D-04 e D-12 fechadas; D-07 e D-10 atualizadas. Ponto de controle de 30/11 encerrado |
