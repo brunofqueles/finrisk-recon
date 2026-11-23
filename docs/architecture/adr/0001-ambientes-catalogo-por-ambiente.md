@@ -11,11 +11,13 @@ O projeto simula três ambientes (DEV, QA e PROD) no mesmo workspace do Databric
 
 Verificado: na V-02 (RECON-14, 11/11/2026), o Free Edition criou catálogo, schema e Volume.
 
+Verificado: na V-01 (RECON-16, 12/11/2026), um único bundle com três targets (dev, qa e prod) escolheu o catálogo por variável e criou a tabela de teste no catálogo correto nos três casos.
+
 Premissa: o isolamento entre ambientes é lógico (por catálogo), e não por workspace.
 
 ## Decisão
 
-Cada ambiente tem o seu próprio catálogo no Unity Catalog (um para dev, um para qa e um para prod), todos no mesmo workspace. Os nomes dos catálogos e o layout de schemas e Volumes são definidos na RECON-17.
+Cada ambiente tem o seu próprio catálogo no Unity Catalog (um para dev, um para qa e um para prod), todos no mesmo workspace. Os nomes usados na V-01 foram `recon_dev`, `recon_qa` e `recon_prod`. A confirmação dos nomes e o layout de schemas e Volumes são definidos na RECON-17.
 
 ## Papel de cada ambiente
 
@@ -38,11 +40,12 @@ Cada ambiente tem o seu próprio catálogo no Unity Catalog (um para dev, um par
 
 ## Consequências
 
-- Positivas: o código usa os mesmos nomes de schema e tabela em todos os ambientes; só o catálogo muda. A troca do catálogo deve vir de parâmetro do bundle por target (ainda não verificado).
+- Positivas: o código usa os mesmos nomes de schema e tabela em todos os ambientes; só o catálogo muda. A troca do catálogo vem de variável do bundle por target, verificada na V-01 com um job e uma tabela de teste nos três targets.
 - Negativas ou custos: como os ambientes compartilham o workspace e o compute, o isolamento é lógico, e um erro de configuração em dev pode atingir objetos de prod.
 - Em aberto: os dashboards usam tabelas com nome completo, e o deploy de dashboard em qa e prod não foi testado (ver `docs/validation/v-04-v-05-jobs-dashboards-limites.md`).
 
 ## Evidência
 
 - Jira RECON-14, comentário de 11/11/2026: V-02 OK, com o notebook `teste_v02_v03` no workspace.
+- `docs/validation/v-01-asset-bundles.md`: catálogo por variável do bundle, nos targets dev, qa e prod.
 - `docs/validation/v-04-v-05-jobs-dashboards-limites.md`: itens não testados de dashboards por ambiente.
