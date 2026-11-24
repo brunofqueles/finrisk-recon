@@ -6,6 +6,7 @@
 
 **Catálogos, schemas e Volumes (V-02)**
 - O Free Edition cria catálogo, schema e Volume. Isso viabiliza um catálogo por ambiente, decisão registrada no ADR-0001.
+- O catálogo de teste era `recon_validacao`, com o schema `teste` e o Volume `landing`. Foi removido em 12/11/2026, às 13:51 (Brasília), junto com os catálogos da V-01, conforme `system.access.audit`.
 
 **Volumes e streaming (V-03)**
 - A gravação e a leitura de arquivos JSON em Volume funcionam.
@@ -26,4 +27,5 @@
 ## Evidência
 
 - Jira RECON-14, comentário de 11/11/2026: V-02 OK e V-03 OK.
+- `system.access.audit`, consulta de 24/11/2026: criação do `recon_validacao` em 11/11/2026 e remoção em 12/11/2026.
 - `docs/architecture/adr/0001-ambientes-catalogo-por-ambiente.md`: decisão que usa este resultado.
