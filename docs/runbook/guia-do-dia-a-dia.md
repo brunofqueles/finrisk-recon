@@ -1,6 +1,6 @@
 # Guia do dia a dia
 
-Como operar o repositório no dia a dia: onde fazer cada coisa, o ciclo Git, o ciclo do bundle no Databricks e as armadilhas já vividas. As regras de nome (branch, commit, PR) estão em [CONTRIBUTING.md](../../CONTRIBUTING.md); aqui está o passo a passo.
+Como operar o repositório no dia a dia: onde fazer cada coisa, o ciclo Git, o ciclo do bundle no Databricks, a rotina de atualização e as armadilhas já vividas. As regras de nome (branch, commit, PR) estão em [CONTRIBUTING.md](../../CONTRIBUTING.md); aqui está o passo a passo.
 
 ## 1. Onde fazer cada coisa
 
@@ -11,6 +11,7 @@ Como operar o repositório no dia a dia: onde fazer cada coisa, o ciclo Git, o c
 | Databricks (navegador) | Conferir o resultado: jobs, execuções, dashboards e tabelas |
 | GitHub | Abrir o PR, fazer o merge e apagar a branch |
 | Jira | Status da história e comentário final com o tempo real (`Real: Xh`) |
+| Confluence | Vitrine para leitura: status na Home e retrospectivas das sprints. Não guarda cópia dos documentos oficiais |
 | claude.ai | Orientação passo a passo; com o conector Atlassian, também atualiza o Jira |
 
 Cada passo do projeto começa informando o "Onde". Se o passo diz PowerShell, o comando não vale no VS Code.
@@ -39,7 +40,7 @@ git push -u origin feat/RECON-NN-descricao-curta
 6. Sincronizar o local e apagar a branch local:
 ```powershell
 git switch main
-git pull
+git pull --prune
 git branch -d feat/RECON-NN-descricao-curta
 ```
 7. No Jira: comentar com `Real: Xh` e mover a história para "Concluído".
@@ -70,7 +71,19 @@ Pontos de atenção:
 - O deploy de um dashboard cria e publica o dashboard. O `destroy` envia o dashboard para a lixeira do Databricks, e não o apaga de vez.
 - Limites da Free Edition e itens não testados: ver `docs/validation/v-04-v-05-jobs-dashboards-limites.md`.
 
-## 4. Armadilhas já vividas
+## 4. Rotina de atualização
+
+Só o GitHub é atualizado pelo `git push`. Os outros lugares são atualizados à mão, nos momentos abaixo.
+
+| Quando | O que atualizar |
+|---|---|
+| História concluída (PR mergeado) | Sincronizar o local (`git switch main`, `git pull --prune`, `git branch -d`). No Jira, comentar `Real: Xh` e mover para "Concluído" |
+| O que mudou roda ou será aberto no Databricks | **Pull** na Git folder `finrisk-recon`: clicar no botão da branch (`main`), no topo da pasta, e depois em **Pull**. A pasta é uma cópia do repositório e não se atualiza sozinha |
+| Fim da sprint (sexta) | Confluence: retrospectiva da sprint e status na Home. Jira: encerrar a sprint e iniciar a seguinte |
+| Toda segunda | Revisão curta do plano. Recalibrar se valer o gatilho do Charter (seção Cronograma, linha "Gatilho de recalibração") |
+| Charter ou decisão relevante mudou | Atualizar a cópia do Charter no Project do claude.ai. O repositório é a cópia oficial |
+
+## 5. Armadilhas já vividas
 
 - **Copiar a saída antes do prompt voltar.** Espere aparecer de novo `PS C:\...>` e só então copie o resultado.
 - **Comando na pasta errada.** O prompt mostra a pasta atual. O Git exige a raiz do repositório; o bundle exige a pasta do `databricks.yml`. Já aconteceu de criar arquivos na pasta pessoal em vez do repositório.
@@ -78,3 +91,4 @@ Pontos de atenção:
 - **Pastas compactadas no VS Code.** O Explorer mostra pastas de um único filho em uma linha só (ex.: `docs / runbook`), e o clique direito pode apontar para uma pasta diferente da esperada. Na dúvida, crie pelo PowerShell com `New-Item` e confira o caminho na barra acima do editor.
 - **Segredos.** Nunca versionar tokens, senhas ou o arquivo `~/.databrickscfg`.
 - **Avisos de LF/CRLF do Git no Windows** (`LF will be replaced by CRLF`) são inofensivos e não exigem ação.
+- **Databricks aparentemente desatualizado.** A Git folder é uma cópia que não se atualiza sozinha. Se o conteúdo difere do GitHub, falta o **Pull** (seção 4).
