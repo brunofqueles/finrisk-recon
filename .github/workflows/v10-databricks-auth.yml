@@ -1,0 +1,57 @@
+name: V-10 autenticação Databricks (spike)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/RECON-24-autenticacao-e-github-actions
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v10-databricks-auth
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+    defaults:
+      run:
+        working-directory: spikes/v01-bundle
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar a Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Versão da CLI
+        run: databricks version
+
+      - name: Identidade (prova da autenticação M2M)
+        env:
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: databricks current-user me -o json | jq -r '.displayName'
+
+      - name: Validate
+        env:
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: databricks bundle validate -t dev
+
+      - name: Deploy
+        id: deploy
+        env:
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: databricks bundle deploy -t dev
+
+      - name: Destroy (limpeza)
+        if: ${{ always() && steps.deploy.outcome != 'skipped' }}
+        env:
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+        run: databricks bundle destroy -t dev --auto-approve
