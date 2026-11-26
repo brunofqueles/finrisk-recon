@@ -115,6 +115,7 @@ Os nomes e as chaves das tabelas dentro de cada schema ficam para a RECON-18.
 ## Referências
 
 - ADR-0001: `adr/0001-ambientes-catalogo-por-ambiente.md`.
+- ADR-0002: `adr/0002-medallion-bronze-silver-gold.md`.
 - Charter: seções 4 a 8 (fontes, regras e gabarito) e 10 (escopo).
 - Validações: V-01 a V-05 e V-10, em `docs/validation/`.
 - Jira: RECON-17.
