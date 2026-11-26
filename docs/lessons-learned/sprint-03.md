@@ -108,7 +108,7 @@ Registro parcial, feito em 26/11/2026 (RECON-26), a partir da V-10 (RECON-24). A
 
 - **Contexto:** 25/11, workflow e testes locais.
 - **O que aconteceu:** o workflow termina com o passo `destroy`, que roda mesmo se um passo anterior falhar (`if: always()` com o deploy não ignorado). O `token-cache.json` do teste local foi removido ao fim.
-- **Por que funcionou:** fato: o passo existe e os runs ficaram verdes. Pendência: confirmar no Databricks que o job `hello-recon-dev` sumiu, o que ainda não foi aberto.
+- **Por que funcionou:** fato: o passo existe e os runs ficaram verdes. Em 26/11 isso foi confirmado no Databricks: a busca por `hello-recon` em Jobs & Pipelines veio vazia, e o log de auditoria mostra um `delete` depois de cada `create` do SP (registro da V-10).
 - **O que fazemos agora:** todo teste termina com limpeza e com a conferência de que o ambiente voltou ao estado inicial.
 
 ### S03-16 Parar no tempo previsto e deixar o estado registrado

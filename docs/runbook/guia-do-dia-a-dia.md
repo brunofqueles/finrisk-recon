@@ -74,6 +74,19 @@ Pontos de atenção:
 
 **Sem navegador (GitHub Actions ou service principal).** A CLI lê `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` e `DATABRICKS_AUTH_TYPE=oauth-m2m`, sem `--profile`. O workflow é `.github/workflows/v10-databricks-auth.yml`; o teste local e a rotação do secret estão em `docs/validation/v-10-autenticacao-e-github-actions.md`. Na máquina local, o `~/.databrickscfg` atrapalhou o teste, e apontar `DATABRICKS_CONFIG_FILE` para um arquivo que não existe resolveu (S03-04). Nos workflows, defina `shell: bash` em `defaults.run`, para que o `pipefail` valha (S03-05).
 
+**Conferir no log de auditoria o que o service principal fez.** No SQL Editor, a tabela `system.access.audit` registra as ações de jobs. O SP aparece em `user_identity.email` pelo **Application ID**, e não pelo nome. O `user_agent` indica o comando e a origem: `cmd/bundle_deploy` ou `cmd/bundle_destroy`, `interactive/none` (CI) ou `interactive/full` (máquina local) e, no Actions, `cicd/github`. O campo é informado pelo cliente, então serve de indício, não de prova.
+
+```sql
+SELECT event_time, action_name, user_agent
+FROM system.access.audit
+WHERE event_date >= DATE'<data inicial>'
+  AND service_name = 'jobs'
+  AND user_identity.email = '<Application ID do SP>'
+ORDER BY event_time DESC
+```
+
+A leitura dos 4 ciclos de 25 e 26/11 está no registro da V-10.
+
 ## 4. Rotina de atualização
 
 Só o GitHub é atualizado pelo `git push`. Os outros lugares são atualizados à mão, nos momentos abaixo.
