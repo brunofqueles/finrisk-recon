@@ -23,10 +23,11 @@ jobs:
       DATABRICKS_AUTH_TYPE: oauth-m2m
     defaults:
       run:
+        shell: bash
         working-directory: spikes/v01-bundle
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Instalar a Databricks CLI
         uses: databricks/setup-cli@main
