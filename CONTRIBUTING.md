@@ -7,6 +7,7 @@ Convenções de trabalho do repositório `finrisk-recon` (plataforma de concilia
 | Caminho | Conteúdo | Situação |
 |---|---|---|
 | `docs/business/` | Charter e documentos de negócio | Existe |
+| `docs/architecture/arquitetura.md` | Diagrama da arquitetura, ambientes e layout do Unity Catalog | Criado na RECON-17 |
 | `docs/architecture/adr/` | Decisões de arquitetura (ADRs) | Existe |
 | `docs/validation/` | Evidência das validações (V-NN) | Existe |
 | `docs/runbook/` | Procedimentos de trabalho e de operação | Criada na RECON-20 |
