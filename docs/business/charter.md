@@ -1,7 +1,7 @@
 # Charter de Negócio — Plataforma de Conciliação Financeira de Pagamentos
 
 **Programa:** FinRisk (guarda-chuva com 6 plataformas) · **Plataforma 1 de 6**
-**Versão:** 2.1 — re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). O escopo do R1 não muda em relação à v2.0 (ampliado em 11/11/2026 pela decisão "qualidade acima do prazo"). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
+**Versão:** 2.2 — V-10 verificada, V-11 adicionada e decisão D-13 (26/11/2026). A data do R1 (15/01/2027) não muda; o escopo ganha 1,5 hora de trabalho (D-13). Base da v2.1: re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
 **Localização oficial:** repositório GitHub, `docs/business/charter.md` (cópia única; o Confluence apenas referencia)
 **Convenção:** itens marcados **[PREMISSA]** são decisões de laboratório propostas, não fatos de mercado. Itens marcados **[VALIDAR]** dependem de confirmação prática no Databricks Free Edition ou nas ferramentas gratuitas.
 
@@ -191,7 +191,7 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 
 Os registros ficam em `docs/validation/`.
 
-| ID | Item | Situação em 23/11/2026 |
+| ID | Item | Situação em 26/11/2026 |
 |---|---|---|
 | V-01 | Databricks Asset Bundles e Terraform funcionam no Free Edition? | **Verificado em 12/11/2026 (RECON-16).** Um bundle com três targets (dev, qa e prod) roda no mesmo workspace, com o catálogo escolhido por variável. O provedor Terraform direto e a autenticação sem navegador não foram testados. Registro: `docs/validation/v-01-asset-bundles.md` |
 | V-02 | É possível criar catálogos e schemas separados por ambiente? Senão, usar prefixo de schema | **Verificado em 11/11/2026 (RECON-14).** O Free cria catálogo, schema e Volume, o que sustenta a D-03. Registro: `docs/validation/v-02-v-03-catalogos-volumes-streaming.md` |
@@ -202,7 +202,8 @@ Os registros ficam em `docs/validation/`.
 | V-07 | Plano do Jira e do Confluence | **Verificado em 10/11/2026.** Jira e Confluence estão no plano Free, confirmado no painel de administração (1 usuário cada). Limites: 10 usuários e 2 GB de armazenamento, com automação limitada. O Jira havia iniciado como Standard (teste) e foi rebaixado para Free |
 | V-08 | O Catalog do Free Edition mostra linhagem de tabelas automaticamente? | **Verificado em 11/11/2026 (RECON-22).** Há linhagem automática por tabela e por coluna, do Volume até a tabela de destino. Testada só com notebook; jobs e pipelines ainda não. Registro: `docs/validation/v-08-v-09-linhagem-e-consumo.md` |
 | V-09 | Há tabelas de sistema com dados de consumo e custo disponíveis no Free Edition? (insumo do modelo de custos do R2) | **Verificado em 11/11/2026 (RECON-22).** As tabelas `system.billing` (consumo e preço de lista), `lakeflow`, `query` e `access` existem e têm cerca de 15 meses de dados. Cobrem o workspace inteiro (exige tags nos jobs) e a publicação do consumo tem atraso (exige telemetria própria). Registro: `docs/validation/v-08-v-09-linhagem-e-consumo.md` |
-| V-10 | O CLI e o bundle autenticam sem navegador (token ou service principal), e o GitHub Actions executa `validate` e `deploy` do bundle no Free? | **Verificado em 25/11/2026 (RECON-24).** Um service principal com secret OAuth (M2M) autentica a CLI sem navegador, na máquina local e no GitHub Actions, que executou `validate`, `deploy` e `destroy` do spike no target `dev`. A CLI exige o secret sem escopos (`all-apis`); secrets com escopos restritos são rejeitados. Não testados: `bundle run`, targets `qa` e `prod`, recursos do Unity Catalog, dashboards e a federação OIDC. Registro: `docs/validation/v-10-autenticacao-e-github-actions.md` |
+| V-10 | O CLI e o bundle autenticam sem navegador (token ou service principal), e o GitHub Actions executa `validate` e `deploy` do bundle no Free? | **Verificado em 25/11/2026 (RECON-24).** Um service principal com secret OAuth (M2M) autentica a CLI sem navegador, na máquina local e no GitHub Actions, que executou `validate`, `deploy` e `destroy` do spike no target `dev`; o gatilho manual (`workflow_dispatch`) na `main` foi confirmado em 26/11/2026. A CLI exige o secret sem escopos (`all-apis`); secrets com escopos restritos são rejeitados. Não testados: `bundle run`, targets `qa` e `prod`, recursos do Unity Catalog, dashboards e a federação OIDC. Registro: `docs/validation/v-10-autenticacao-e-github-actions.md` |
+| V-11 | O Claude Code consegue se conectar ao Databricks Free (servidor MCP do Databricks) para acelerar o desenvolvimento? | **Pendente (RECON-27, Sprint 4).** Teste de 1 hora, somente leitura, em `dev`, com um service principal separado do da CI. A documentação do Databricks descreve a conexão, mas o recurso é Beta, controlado por administrador, e não foi verificado no Free |
 
 ## 12. Critérios de aceite do R1 (MVP maduro)
 
@@ -235,12 +236,13 @@ Os registros ficam em `docs/validation/`.
 | D-10 | Qualidade acima do prazo | **Decidido em 11/11/2026:** o escopo do R1 foi ampliado com governança de dados e telemetria; o prazo é consequência da qualidade. A recalibragem prevista para 13/11/2026 foi feita em 23/11/2026 e fixou o re-baseline do R1 em 15/01/2027, mantendo 11/12/2026 como data-base original. Regra de parada na seção 10 |
 | D-11 | Estrutura de releases | **Decidido:** R1 MVP maduro; R2 FinOps e observabilidade; R3 domínio financeiro avançado; R4 maturidade |
 | D-12 | Provedor de referência do modelo de custos | **Decidido em 11/11/2026 (RECON-22):** AWS. O Free Edition roda na AWS (região us-east-2), e a V-09 mostra que o custo de referência vem de DBU × preço de lista nessa região. O ADR fica na RECON-23 |
+| D-13 | V-11 e pasta de lições aprendidas dentro do R1 | **Decidido em 26/11/2026:** a V-11 (conectar o Claude Code ao Databricks Free, RECON-27, Sprint 4, 1 h) e a pasta `docs/lessons-learned/` (RECON-26, Sprint 3, 0,5 h) entram no R1. É uma exceção consciente à regra de parada da seção 10: as lições alimentam o runbook (critério 7), e a V-11 não contribui diretamente para nenhum critério de aceite, sendo uma aposta de produtividade. Efeito: +1,5 h sobre o esforço estimado de 116 a 157 h, contra 165 h de capacidade. A data de 15/01/2027 não muda; a margem é revisada na revisão de segunda-feira (30/11/2026), e a data só se move se a recalibração indicar, com registro (D-10) |
 
 ## 14. Próximos passos
 
-**Concluído até 23/11/2026:** Jira conectado ao GitHub; épicos E1 a E8; Sprint 1 concluída (6 histórias, 12 pontos); validações V-01 a V-09 registradas em `docs/validation/`; estrutura do repositório e convenções (`CONTRIBUTING.md`, modelo de PR e runbook); ADR-0000 (modelo) e ADR-0001 (ambientes).
+**Concluído até 26/11/2026:** Jira conectado ao GitHub; épicos E1 a E8; Sprint 1 concluída (6 histórias, 12 pontos); validações V-01 a V-10 registradas em `docs/validation/`; estrutura do repositório e convenções (`CONTRIBUTING.md`, modelo de PR e runbook); ADR-0000 (modelo) e ADR-0001 (ambientes).
 
-1. Sprint 3 (23–27/11): V-10 (RECON-24), arquitetura de ambientes com o layout de catálogos, schemas e Volumes (RECON-17), ADRs restantes (RECON-19 e RECON-23) e modelo de dados (RECON-18, que pode passar para a Sprint 4).
+1. Sprint 3 (23–27/11): V-10 (RECON-24, concluída em 26/11), pasta de lições aprendidas (RECON-26), arquitetura de ambientes com o layout de catálogos, schemas e Volumes (RECON-17), ADRs restantes (RECON-19 e RECON-23) e modelo de dados (RECON-18, que pode passar para a Sprint 4). Sprint 4 (30/11–04/12): V-11 (RECON-27).
 2. Até 27/11: quebrar os épicos E2 a E8 em histórias com estimativa, revalidar a data de 15/01/2027, definir o novo ponto de controle interno e criar os épicos de governança de dados e de FinOps.
 3. Verificar cedo o que as validações deixaram em aberto: cota diária de compute e volume (V-05), tags de custo nos jobs (V-09), catálogo parametrizado no dashboard do bundle (V-04) e a forma de empacotar o código, a decidir por ADR antes do épico E2.
 4. Estratégia de engenharia: branches, CI/CD e promoção entre ambientes (épico E2).
@@ -255,3 +257,4 @@ Os registros ficam em `docs/validation/`.
 | 1.0 | Regras e indicadores validados. Adicionados cronograma, regra de escopo e ponto de controle em 30/11. V-07 verificado. Decisões D-02, D-06 e D-07 fechadas |
 | 2.0 | Escopo do R1 ampliado (governança de dados e telemetria de custo). Roadmap em quatro releases (R1 a R4); chargebacks e estornos pós-liquidação movidos para o R3. Critérios de aceite 8 a 12. V-08 e V-09 adicionados. Decisões D-08 a D-12; D-07 revista. Nota de vocabulário entre contrato de dados e contrato comercial. Data do R1 passa a re-baseline na recalibragem de 13/11 |
 | 2.1 | Re-baseline do R1 para 15/01/2027, mantida a data-base original de 11/12/2026, com risco declarado até 01/02/2027. Capacidade de 5 horas por dia e pausa de 21 a 25/12; sprints 6 a 9. Resultados das validações V-01 a V-09 e inclusão da V-10. Decisões D-03, D-04 e D-12 fechadas; D-07 e D-10 atualizadas. Ponto de controle de 30/11 encerrado |
+| 2.2 | V-10 verificada (RECON-24) e V-11 adicionada. Decisão D-13: a V-11 e a pasta de lições aprendidas entram no R1, com +1,5 h de esforço; a data de 15/01/2027 não muda e a margem é revisada em 30/11/2026. Próximos passos atualizados |
