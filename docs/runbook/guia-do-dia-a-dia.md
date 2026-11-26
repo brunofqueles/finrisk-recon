@@ -70,8 +70,9 @@ Pontos de atenção:
 - No target `dev` (modo development), os nomes ganham o prefixo `[dev <usuário>]` e os agendamentos nascem pausados.
 - O deploy de um dashboard cria e publica o dashboard. O `destroy` envia o dashboard para a lixeira do Databricks, e não o apaga de vez.
 - Limites da Free Edition e itens não testados: ver `docs/validation/v-04-v-05-jobs-dashboards-limites.md`.
+- A frase `Deployment complete!` pode não aparecer (na CLI v1.26.0 não apareceu). Confirme o efeito, como o job criado, e o código de saída (S03-08).
 
-**Sem navegador (GitHub Actions ou service principal).** A CLI lê `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` e `DATABRICKS_AUTH_TYPE=oauth-m2m`, sem `--profile`. O workflow é `.github/workflows/v10-databricks-auth.yml`; o teste local e a rotação do secret estão em `docs/validation/v-10-autenticacao-e-github-actions.md`. Na máquina local, o `~/.databrickscfg` atrapalhou o teste, e apontar `DATABRICKS_CONFIG_FILE` para um arquivo que não existe resolveu.
+**Sem navegador (GitHub Actions ou service principal).** A CLI lê `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` e `DATABRICKS_AUTH_TYPE=oauth-m2m`, sem `--profile`. O workflow é `.github/workflows/v10-databricks-auth.yml`; o teste local e a rotação do secret estão em `docs/validation/v-10-autenticacao-e-github-actions.md`. Na máquina local, o `~/.databrickscfg` atrapalhou o teste, e apontar `DATABRICKS_CONFIG_FILE` para um arquivo que não existe resolveu (S03-04). Nos workflows, defina `shell: bash` em `defaults.run`, para que o `pipefail` valha (S03-05).
 
 ## 4. Rotina de atualização
 
@@ -87,12 +88,15 @@ Só o GitHub é atualizado pelo `git push`. Os outros lugares são atualizados �
 
 ## 5. Armadilhas já vividas
 
+Causas e detalhes em `docs/lessons-learned/`; cada armadilha cita o número da lição.
+
 - **Copiar a saída antes do prompt voltar.** Espere aparecer de novo `PS C:\...>` e só então copie o resultado.
 - **Comando na pasta errada.** O prompt mostra a pasta atual. O Git exige a raiz do repositório; o bundle exige a pasta do `databricks.yml`. Já aconteceu de criar arquivos na pasta pessoal em vez do repositório.
 - **Mais de uma janela do VS Code.** Mantenha uma só, aberta no repositório; com várias, é fácil editar o arquivo na janela errada.
 - **Pastas compactadas no VS Code.** O Explorer mostra pastas de um único filho em uma linha só (ex.: `docs / runbook`), e o clique direito pode apontar para uma pasta diferente da esperada. Na dúvida, crie pelo PowerShell com `New-Item` e confira o caminho na barra acima do editor.
 - **Segredos.** Nunca versionar tokens, senhas ou o arquivo `~/.databrickscfg`.
-- **Secret na tela errada do GitHub.** A aba Variables mostra o valor em texto puro; segredo só vai na aba Secrets. Ao salvar, confira o título do formulário ("Update secret") e a hora em "Last updated". Se um secret aparecer em tela, print ou chat, gere outro e apague o antigo.
-- **Colar mais de um comando de uma vez.** Sem o Enter entre eles, o terminal junta tudo numa linha só. Cole um comando por vez.
+- **Secret na tela errada do GitHub.** A aba Variables mostra o valor em texto puro; segredo só vai na aba Secrets. Ao salvar, confira o título do formulário ("Update secret") e a hora em "Last updated". Se um secret aparecer em tela, print ou chat, gere outro e apague o antigo (S03-01).
+- **Colar mais de um comando de uma vez.** Sem o Enter entre eles, o terminal junta tudo numa linha só. Cole um comando por vez (S03-07).
+- **VS Code com a árvore desatualizada.** Se o Explorer parecer desatualizado ou o `code <arquivo>` não abrir o arquivo, abra o repositório inteiro com `code .`, na raiz (S03-09).
 - **Avisos de LF/CRLF do Git no Windows** (`LF will be replaced by CRLF`) são inofensivos e não exigem ação.
 - **Databricks aparentemente desatualizado.** A Git folder é uma cópia que não se atualiza sozinha. Se o conteúdo difere do GitHub, falta o **Pull** (seção 4).
