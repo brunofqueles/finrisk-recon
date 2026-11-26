@@ -71,6 +71,8 @@ Pontos de atenção:
 - O deploy de um dashboard cria e publica o dashboard. O `destroy` envia o dashboard para a lixeira do Databricks, e não o apaga de vez.
 - Limites da Free Edition e itens não testados: ver `docs/validation/v-04-v-05-jobs-dashboards-limites.md`.
 
+**Sem navegador (GitHub Actions ou service principal).** A CLI lê `DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, `DATABRICKS_CLIENT_SECRET` e `DATABRICKS_AUTH_TYPE=oauth-m2m`, sem `--profile`. O workflow é `.github/workflows/v10-databricks-auth.yml`; o teste local e a rotação do secret estão em `docs/validation/v-10-autenticacao-e-github-actions.md`. Na máquina local, o `~/.databrickscfg` atrapalhou o teste, e apontar `DATABRICKS_CONFIG_FILE` para um arquivo que não existe resolveu.
+
 ## 4. Rotina de atualização
 
 Só o GitHub é atualizado pelo `git push`. Os outros lugares são atualizados à mão, nos momentos abaixo.
@@ -90,5 +92,7 @@ Só o GitHub é atualizado pelo `git push`. Os outros lugares são atualizados �
 - **Mais de uma janela do VS Code.** Mantenha uma só, aberta no repositório; com várias, é fácil editar o arquivo na janela errada.
 - **Pastas compactadas no VS Code.** O Explorer mostra pastas de um único filho em uma linha só (ex.: `docs / runbook`), e o clique direito pode apontar para uma pasta diferente da esperada. Na dúvida, crie pelo PowerShell com `New-Item` e confira o caminho na barra acima do editor.
 - **Segredos.** Nunca versionar tokens, senhas ou o arquivo `~/.databrickscfg`.
+- **Secret na tela errada do GitHub.** A aba Variables mostra o valor em texto puro; segredo só vai na aba Secrets. Ao salvar, confira o título do formulário ("Update secret") e a hora em "Last updated". Se um secret aparecer em tela, print ou chat, gere outro e apague o antigo.
+- **Colar mais de um comando de uma vez.** Sem o Enter entre eles, o terminal junta tudo numa linha só. Cole um comando por vez.
 - **Avisos de LF/CRLF do Git no Windows** (`LF will be replaced by CRLF`) são inofensivos e não exigem ação.
 - **Databricks aparentemente desatualizado.** A Git folder é uma cópia que não se atualiza sozinha. Se o conteúdo difere do GitHub, falta o **Pull** (seção 4).

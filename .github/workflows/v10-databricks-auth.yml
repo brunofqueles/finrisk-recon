@@ -1,10 +1,8 @@
 name: V-10 autenticação Databricks (spike)
 
+# Execução manual: aba Actions > Run workflow (o botão só aparece com o arquivo na main).
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feat/RECON-24-autenticacao-e-github-actions
 
 permissions:
   contents: read
