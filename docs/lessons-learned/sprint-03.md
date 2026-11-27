@@ -98,8 +98,8 @@ Registro feito em 26/11/2026 (RECON-26), a partir da V-10 (RECON-24), e completa
 ### S03-22 Sprint planejada abaixo da capacidade
 
 - **Contexto:** fechamento da Sprint 3, 27/11.
-- **O que aconteceu:** a capacidade da sprint era de 25 h (5 h por dia, Charter), e o plano somava 19 h estimadas (18 pontos originais e 1 ponto de escopo novo, RECON-26 e RECON-28). Foram entregues 15 pontos, com 13,1 h registradas. A RECON-18 (4 pontos) passou para a Sprint 4. A diferença de 11,9 h entre a capacidade e as horas registradas se decompõe em 6 h de plano abaixo da capacidade, 4 h da RECON-18 não entregue e 1,9 h de histórias abaixo da estimativa.
-- **Causa:** fato: a decomposição acima. O Bruno atribui a diferença a histórias mais rápidas, e a conta mostra que isso responde por 1,9 h das 11,9 h.
+- **O que aconteceu:** a capacidade da sprint era de 25 h (5 h por dia, Charter), e o plano somava 19 h estimadas (18 pontos originais e 1 ponto de escopo novo, RECON-26 e RECON-28). Foram entregues 15 pontos, com 13,6 h registradas, incluindo 0,5 h da retrospectiva (RECON-26). A RECON-18 (4 pontos) passou para a Sprint 4. A diferença de 11,4 h entre a capacidade e as horas registradas se decompõe em 6 h de plano abaixo da capacidade, 4 h da RECON-18 não entregue e 1,4 h de histórias abaixo da estimativa.
+- **Causa:** fato: a decomposição acima. O Bruno atribui a diferença a histórias mais rápidas, e a conta mostra que isso responde por 1,4 h das 11,4 h.
 - **O que fazemos agora:** ao planejar a sprint, comparar o total estimado com a capacidade (5 h por dia útil) e decidir de propósito a folga. Quando o planejado termina antes do fim da sprint, o trabalho seguinte do backlog da release entra, dentro do escopo do R1 (regra de escopo do Charter). O planejamento da Sprint 4, na segunda, aplica isso.
 
 ## O que deu certo
