@@ -1,6 +1,6 @@
 # Lições aprendidas: Sprint 3 (23 a 27/11/2026)
 
-Registro parcial, feito em 26/11/2026 (RECON-26), a partir da V-10 (RECON-24). A retrospectiva de 27/11 completa o arquivo. O modelo e as regras de escrita estão em `README.md`.
+Registro feito em 26/11/2026 (RECON-26), a partir da V-10 (RECON-24), e completado na retrospectiva de 27/11/2026. O modelo e as regras de escrita estão em `README.md`.
 
 ## O que deu errado
 
@@ -74,6 +74,34 @@ Registro parcial, feito em 26/11/2026 (RECON-26), a partir da V-10 (RECON-24). A
 - **Causa:** fato: o contexto da conversa ficou longo demais.
 - **O que fazemos agora:** a nota de estado (`estado_atual_finrisk.md`, no Project) é atualizada ao fim de cada etapa, com decisões, pendências e datas. A conversa continua até a sprint mudar, e um chat novo abre na troca de sprint (combinado por Bruno em 25/11).
 
+### S03-18 Técnica de idempotência com falha lógica, achada antes do ADR
+
+- **Contexto:** 27/11, escolha da técnica de regravação da Silver para o ADR-0003 (RECON-19).
+- **O que aconteceu:** o assistente recomendou um `INSERT` com anti-join por (chave, hash do conteúdo) contra a versão atual, e a comparação lado a lado dizia que ela cobria o caso A, B, A. Ao conferir o ADR contra a RN-11, o cenário de reprocessar uma janela que já tem duas versões da mesma chave (conteúdo A no dia 1, B no dia 2) mostrou que o A seria inserido de novo como versão 3, deixando a versão atual errada. Isso foi achado antes de o ADR ser escrito, e a técnica passou a ser o anti-join por (chave, identificador do registro de origem).
+- **Causa:** fato: a comparação testou só o caso de voltar a um conteúdo antigo (A, B, A), e não o reprocessamento de uma janela com duas versões.
+- **O que fazemos agora:** antes de recomendar uma técnica de idempotência, testá-la em três cenários: reprocessar a mesma janela, reprocessar uma janela antiga depois de uma versão nova e voltar a um conteúdo antigo. A análise do ADR-0003 é raciocínio, e não foi testada no Databricks; deve virar teste automatizado quando a Silver existir.
+
+### S03-19 Decisão registrada sem o motivo
+
+- **Contexto:** 27/11, registro do ADR-0004 (RECON-23).
+- **O que aconteceu:** a decisão de PySpark com DataFrame API, e `spark.sql` só para DDL, constava no comentário da RECON-19 de 11/11/2026 sem o motivo. Ao escrever o ADR não havia motivo documentado, e foi preciso explicar a diferença entre SQL e DataFrame API para escolher os motivos em conjunto (escopo do Charter, testabilidade e parâmetros). O ADR diz que esses motivos foram assumidos em 27/11.
+- **Causa:** fato: o comentário listava as decisões sem o porquê.
+- **O que fazemos agora:** a decisão é registrada com o motivo na hora em que é tomada, no comentário do Jira ou no ADR. Um ADR escrito depois marca o que foi assumido depois.
+
+### S03-20 Passo sem o comando de entrar na pasta
+
+- **Contexto:** 27/11, primeiro passo no PowerShell do ADR-0003.
+- **O que aconteceu:** o passo pedia para ir à pasta do projeto e não trazia o comando. O caminho foi digitado sozinho, e o PowerShell tentou executá-lo como se fosse um programa. Como o caminho tem um espaço no nome do usuário, ele leu só até o espaço e respondeu que o termo não é reconhecido.
+- **Causa:** fato: faltaram o `cd` e as aspas em volta do caminho.
+- **O que fazemos agora:** todo passo traz o comando completo e pronto para colar, e o caminho com espaço vai entre aspas (junto com a regra da S03-07, um comando por colagem).
+
+### S03-22 Sprint planejada abaixo da capacidade
+
+- **Contexto:** fechamento da Sprint 3, 27/11.
+- **O que aconteceu:** a capacidade da sprint era de 25 h (5 h por dia, Charter), e o plano somava 19 h estimadas (18 pontos originais e 1 ponto de escopo novo, RECON-26 e RECON-28). Foram entregues 15 pontos, com 13,1 h registradas. A RECON-18 (4 pontos) passou para a Sprint 4. A diferença de 11,9 h entre a capacidade e as horas registradas se decompõe em 6 h de plano abaixo da capacidade, 4 h da RECON-18 não entregue e 1,9 h de histórias abaixo da estimativa.
+- **Causa:** fato: a decomposição acima. O Bruno atribui a diferença a histórias mais rápidas, e a conta mostra que isso responde por 1,9 h das 11,9 h.
+- **O que fazemos agora:** ao planejar a sprint, comparar o total estimado com a capacidade (5 h por dia útil) e decidir de propósito a folga. Quando o planejado termina antes do fim da sprint, o trabalho seguinte do backlog da release entra, dentro do escopo do R1 (regra de escopo do Charter). O planejamento da Sprint 4, na segunda, aplica isso.
+
 ## O que deu certo
 
 ### S03-11 Conferir "Last updated" antes de rodar
@@ -124,3 +152,10 @@ Registro parcial, feito em 26/11/2026 (RECON-26), a partir da V-10 (RECON-24). A
 - **O que aconteceu:** o run #1 avisou que o Node.js 20 está obsoleto no `actions/checkout@v4`. A versão foi trocada para `@v5` (Node 24), e os runs #2 e #3 saíram sem avisos.
 - **Por que funcionou:** fato: o aviso ficou na área Annotations, e a página do run foi lida além do status verde.
 - **O que fazemos agora:** ler a área Annotations de cada run e tratar os avisos.
+
+### S03-21 Abrir a documentação antes de escrever os ADRs
+
+- **Contexto:** 27/11, ADR-0003 a ADR-0007.
+- **O que aconteceu:** as páginas de documentação citadas (`MERGE`, `REPLACE WHERE`, Auto Loader, `COPY INTO` e o guia do Spark SQL) foram abertas antes de entrar nos ADRs, e cada afirmação saiu com o que a página diz e o que ela não diz. A página do `REPLACE WHERE` avisa que uma origem vazia pode apagar linhas, e a do `MERGE` avisa que uma linha de destino com mais de uma correspondência pode falhar. A do Auto Loader não diz o que acontece com o checkpoint apagado, e a do `COPY INTO` não explica como controla os arquivos já carregados. Os ADRs marcam tudo isso como não testado no projeto.
+- **Por que funcionou:** fato: as ressalvas das páginas entraram nas alternativas e nas consequências, por exemplo no descarte da Gold por `REPLACE WHERE` em janela de datas.
+- **O que fazemos agora:** manter a regra da S03-03: abrir a página antes de citar, e registrar como lacuna o que ela não diz.
