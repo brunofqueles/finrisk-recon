@@ -11,7 +11,7 @@ flowchart LR
         S1["S1 Eventos do gateway<br/>JSON, streaming"]
         S2["S2 Liquidação da adquirente<br/>CSV, batch diário"]
         S3["S3 Extrato bancário<br/>CSV, batch diário"]
-        S4["S4 Cadastros e contratos<br/>CSV ou Delta, batch"]
+        S4["S4 Cadastros e contratos<br/>CSV, batch"]
     end
     subgraph CAT["Catálogo do ambiente (recon_dev, recon_qa ou recon_prod)"]
         LAND["landing<br/>Volumes por fonte"]
@@ -81,7 +81,7 @@ Em cada catálogo (`recon_dev`, `recon_qa` e `recon_prod`) existem os mesmos sch
 | `ops` | Tabela de execuções (observabilidade mínima do R1) e o Volume `checkpoints` do streaming |
 | `ground_truth` | Gabarito das falhas injetadas pelo gerador |
 
-Os nomes e as chaves das tabelas dentro de cada schema ficam para a RECON-18.
+Os nomes, as chaves e as colunas das tabelas de cada schema estão em [`modelo-de-dados.md`](modelo-de-dados.md) (RECON-18).
 
 ## Decisões desta história (26/11/2026)
 
@@ -108,7 +108,7 @@ Os nomes e as chaves das tabelas dentro de cada schema ficam para a RECON-18.
 
 **Em aberto**
 
-- Janela de liquidação: pela RN-03, a parcela *n* liquida em D+30·n. Com 30 dias de histórico de transações, a liquidação das parcelas a partir da segunda cai fora da janela, a menos que o gerador produza S2 e S3 para datas futuras. A decisão fica para a RECON-18 e o épico E3.
+- Janela de liquidação: **fechada na RECON-18** (decisão 1.7 de [`modelo-de-dados.md`](modelo-de-dados.md)). Pela RN-03, a parcela *n* liquida em D+30·n, e com 30 dias de histórico de transações a liquidação das parcelas a partir da segunda cai fora da janela. A janela passa a vir do contrato (S4), com os valores do Charter em QA e PROD e um perfil comprimido no DEV.
 - A semente do gerador na PROD fica para o épico E3.
 - O papel da Git folder do Databricks (cópia de trabalho ou origem de execução dos jobs) não faz parte deste desenho e será tratado no ADR da RECON-23. Pelo ADR-0001, o código chega aos ambientes por `bundle deploy`.
 
