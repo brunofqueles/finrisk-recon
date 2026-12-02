@@ -15,11 +15,12 @@ Convenções de trabalho do repositório `finrisk-recon` (plataforma de concilia
 | `docs/lessons-learned/` | Lições aprendidas por sprint: o que deu certo, o que deu errado e a regra que passamos a seguir | Criada na RECON-26 |
 | `docs/data/` | Dicionário de dados | Planejada |
 | `spikes/` | Experimentos que viram evidência | Existe |
-| `src/recon/` | Código PySpark da plataforma | Planejada |
-| `tests/unit/` | Testes unitários | Planejada |
+| `src/recon/` | Código PySpark da plataforma | Criada na RECON-34 |
+| `tests/unit/` | Testes unitários | Criada na RECON-34 |
+| `pyproject.toml` e `requirements-dev.txt` | Configuração e versões do lint (ruff) e dos testes (pytest) | Criados na RECON-34 |
 | `data_contracts/` | Contratos de dados das fontes S1 a S4 | Planejada |
 | `resources/` e `databricks.yml` | Bundle: jobs, pipelines e dashboards | Planejada (épico E2) |
-| `.github/` | Modelo de PR e workflows | Modelo criado na RECON-20; workflow da V-10 na RECON-24 |
+| `.github/` | Modelo de PR e workflows | Modelo criado na RECON-20; workflow da V-10 na RECON-24; workflow de CI (lint e testes) na RECON-34 |
 
 Uma pasta planejada só é criada quando chega o primeiro arquivo da história que a usa.
 
@@ -31,6 +32,7 @@ Uma pasta planejada só é criada quando chega o primeiro arquivo da história q
 - **Pull Request:** título igual ao do commit principal e descrição pelo modelo de `.github/pull_request_template.md`. O merge é feito no GitHub e a branch é apagada em seguida.
 - **Spikes:** depois do merge viram evidência e não são editados. Mudanças vão em um spike novo.
 - **Idioma:** documentação em português do Brasil; código e identificadores em inglês (D-04).
+- **Lint e testes:** o CI roda `ruff check .`, `ruff format --check .` e `pytest` em cada PR e em cada merge na `main`. Para rodar na própria máquina: `pip install -r requirements-dev.txt` e os mesmos três comandos. Sem proteção de branch (plano gratuito), o CI vermelho não bloqueia o merge, então o merge só é feito com o CI verde.
 - **Segredos:** nunca versionar tokens, senhas ou o arquivo `~/.databrickscfg`. No GitHub, segredo só na aba Secrets, nunca em Variables (S03-01).
 - **Lições aprendidas:** na retrospectiva de sexta, registrar o que deu certo e o que deu errado em `docs/lessons-learned/sprint-NN.md`, pelo modelo do `README.md` da pasta.
 - **Documentos oficiais:** o repositório guarda os documentos; o Confluence apenas referencia.
