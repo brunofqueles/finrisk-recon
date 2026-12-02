@@ -1,0 +1,27 @@
+# Configuração das ferramentas de lint e teste (ADR-0008).
+# Este arquivo não declara pacote nem build: o código de src/recon/ chega aos jobs
+# como arquivo-fonte, sincronizado pelo `databricks bundle deploy`.
+# As versões do ruff e do pytest ficam em requirements-dev.txt.
+
+[tool.ruff]
+# Serverless usa Python 3.12 nas versões de ambiente 3 a 6 (docs.databricks.com).
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+# Spikes são evidência e não são editados depois do merge (CONTRIBUTING.md); além disso,
+# são notebooks que usam `spark` e `dbutils`, que o ruff não conhece.
+extend-exclude = ["spikes"]
+
+[tool.ruff.lint]
+# Regras padrão do ruff (E4, E7, E9, F) mais ordenação de imports (I),
+# erros prováveis (B) e sintaxe moderna (UP).
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.ruff.format]
+# O ruff 0.17 também formata blocos ```python dentro de .md; a documentação fica fora do CI.
+exclude = ["*.md"]
+
+[tool.pytest.ini_options]
+# Deixa `import recon` funcionar nos testes sem instalar pacote (ADR-0008).
+pythonpath = ["src"]
+testpaths = ["tests/unit"]
