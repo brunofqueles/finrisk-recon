@@ -17,15 +17,27 @@ _IDENTIFIER = re.compile(r"[a-z][a-z0-9_]*")
 class TaskContext:
     """Parâmetros que todas as tarefas recebem.
 
-    `reference_date` chega como texto, do parâmetro do job. Cada tarefa que precisa da data
-    a interpreta e rejeita o valor vazio.
+    Todos chegam como texto: `reference_date` do parâmetro do job, e `seed`,
+    `transactions_per_day` e `history_start` das variáveis do bundle por target (ADR-0008).
+    Cada tarefa interpreta os que usa e rejeita o valor vazio.
     """
 
     catalog: str
     reference_date: str = ""
+    seed: str = ""
+    transactions_per_day: str = ""
+    history_start: str = ""
 
 
-def run_task(spark, task_name: str, catalog: str, reference_date: str = "") -> None:
+def run_task(
+    spark,
+    task_name: str,
+    catalog: str,
+    reference_date: str = "",
+    seed: str = "",
+    transactions_per_day: str = "",
+    history_start: str = "",
+) -> None:
     if not _IDENTIFIER.fullmatch(task_name or ""):
         raise ValueError(f"nome de tarefa inválido: {task_name!r}")
     if not _IDENTIFIER.fullmatch(catalog or ""):
@@ -39,4 +51,11 @@ def run_task(spark, task_name: str, catalog: str, reference_date: str = "") -> N
             raise ValueError(f"tarefa inexistente: {task_name!r}") from exc
         raise
 
-    module.run(spark, TaskContext(catalog=catalog, reference_date=reference_date))
+    context = TaskContext(
+        catalog=catalog,
+        reference_date=reference_date,
+        seed=seed,
+        transactions_per_day=transactions_per_day,
+        history_start=history_start,
+    )
+    module.run(spark, context)

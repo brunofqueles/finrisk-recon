@@ -15,3 +15,6 @@ def run(spark, context) -> None:
     print(f"spark: {spark.version}")
     print(f"catalog: {context.catalog!r}")
     print(f"reference_date: {context.reference_date!r}")
+    print(f"seed: {context.seed!r}")
+    print(f"transactions_per_day: {context.transactions_per_day!r}")
+    print(f"history_start: {context.history_start!r}")

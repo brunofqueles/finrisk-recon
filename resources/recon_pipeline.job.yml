@@ -28,3 +28,17 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+
+        - task_key: generate_debit
+          depends_on:
+            - task_key: init_landing
+          notebook_task:
+            notebook_path: ../notebooks/run_task.py
+            base_parameters:
+              task_name: generate_debit
+              catalog: ${var.catalog}
+              code_path: ${workspace.file_path}/src
+              reference_date: "{{job.parameters.reference_date}}"
+              seed: ${var.seed}
+              transactions_per_day: ${var.transactions_per_day}
+              history_start: ${var.history_start}
