@@ -1,0 +1,30 @@
+# Job do RECON. Cada história acrescenta tarefas a ele; todas usam o mesmo notebook de
+# entrada (ADR-0008) e se diferenciam por `task_name`.
+# `reference_date` é parâmetro do job, nunca `current_date()` (ADR-0003, regra comum 1).
+resources:
+  jobs:
+    recon_pipeline:
+      name: recon-pipeline-${bundle.target}
+      parameters:
+        - name: reference_date
+          default: ""
+      tasks:
+        - task_key: smoke
+          notebook_task:
+            notebook_path: ../notebooks/run_task.py
+            base_parameters:
+              task_name: smoke
+              catalog: ${var.catalog}
+              code_path: ${workspace.file_path}/src
+              reference_date: "{{job.parameters.reference_date}}"
+
+        - task_key: init_landing
+          depends_on:
+            - task_key: smoke
+          notebook_task:
+            notebook_path: ../notebooks/run_task.py
+            base_parameters:
+              task_name: init_landing
+              catalog: ${var.catalog}
+              code_path: ${workspace.file_path}/src
+              reference_date: "{{job.parameters.reference_date}}"

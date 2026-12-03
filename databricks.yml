@@ -1,0 +1,18 @@
+# Bundle do RECON (ADR-0001 e ADR-0008). A raiz do bundle é a raiz do repositório.
+# Só o target `dev` existe: `qa` e `prod` entram com a promoção (P1, RECON-60).
+bundle:
+  name: finrisk-recon
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catálogo do ambiente (um valor por target)
+
+targets:
+  dev:
+    default: true
+    mode: development
+    variables:
+      catalog: recon_dev
