@@ -1,4 +1,4 @@
-"""Testes da tarefa `generate_debit`, na parte do S4: arquivos, conteúdo e idempotência."""
+"""Testes da tarefa `generate_debit`: arquivos gravados, nomes, conteúdo do S4 e idempotência."""
 
 from datetime import date
 
@@ -8,36 +8,78 @@ from recon.generator import files
 from recon.generator.business_calendar import CALENDAR_END, CALENDAR_START
 from recon.runner import run_task
 from recon.tasks import generate_debit
+from recon.tasks.init_landing import SOURCE_VOLUMES
 
 ARGS = {
     "catalog": "recon_dev",
     "reference_date": "2026-12-01",
     "seed": "42",
-    "transactions_per_day": "10000",
+    "transactions_per_day": "300",
     "history_start": "2026-12-01",
 }
 
 
+def volume_dir(root, volume):
+    return root / "recon_dev" / "landing" / volume
+
+
 def s4_dir(root):
-    return root / "recon_dev" / "landing" / "s4_cadastros"
+    return volume_dir(root, "s4_cadastros")
 
 
 @pytest.fixture
 def volumes_root(tmp_path):
-    """Raiz de Volumes de mentira, com o Volume `s4_cadastros` já criado (como a `init_landing`)."""
-    s4_dir(tmp_path).mkdir(parents=True)
+    """Raiz de Volumes de mentira, com os 4 Volumes já criados (como a `init_landing`)."""
+    for volume in SOURCE_VOLUMES:
+        volume_dir(tmp_path, volume).mkdir(parents=True)
     return tmp_path
 
 
 def test_writes_the_three_s4_files_with_the_naming_convention(volumes_root):
     paths = generate_debit.generate(volumes_root=volumes_root, **ARGS)
 
-    assert sorted(p.name for p in paths) == [
+    s4_names = sorted(p.name for p in paths if p.parent == s4_dir(volumes_root))
+    assert s4_names == [
         "s4_calendar_20261201_000001.csv",
         "s4_contracts_20261201_000001.csv",
         "s4_merchants_20261201_000001.csv",
     ]
-    assert all(p.parent == s4_dir(volumes_root) for p in paths)
+
+
+def test_writes_24_s1_files_for_the_reference_date(volumes_root):
+    generate_debit.generate(volumes_root=volumes_root, **ARGS)
+
+    names = sorted(p.name for p in volume_dir(volumes_root, "s1_gateway").iterdir())
+    assert names == [f"s1_20261201_{sequence:06d}.json" for sequence in range(1, 25)]
+
+
+def test_business_day_writes_s2_and_s3(volumes_root):
+    generate_debit.generate(volumes_root=volumes_root, **{**ARGS, "reference_date": "2026-12-02"})
+
+    assert [p.name for p in volume_dir(volumes_root, "s2_liquidacao").iterdir()] == [
+        "s2_20261202_000001.csv"
+    ]
+    assert [p.name for p in volume_dir(volumes_root, "s3_extrato").iterdir()] == [
+        "s3_20261202_000001.csv"
+    ]
+
+
+def test_weekend_writes_s1_but_no_s2_or_s3(volumes_root):
+    generate_debit.generate(volumes_root=volumes_root, **{**ARGS, "reference_date": "2026-12-05"})
+
+    assert len(list(volume_dir(volumes_root, "s1_gateway").iterdir())) == 24
+    assert not list(volume_dir(volumes_root, "s2_liquidacao").iterdir())
+    assert not list(volume_dir(volumes_root, "s3_extrato").iterdir())
+
+
+def test_first_day_of_history_has_s2_and_s3_without_items(volumes_root):
+    """Não há captura antes de `history_start`: os arquivos saem só com cabeçalho e rodapé."""
+    generate_debit.generate(volumes_root=volumes_root, **ARGS)
+
+    s2 = (volume_dir(volumes_root, "s2_liquidacao") / "s2_20261201_000001.csv").read_text("utf-8")
+    s3 = (volume_dir(volumes_root, "s3_extrato") / "s3_20261201_000001.csv").read_text("utf-8")
+    assert s2 == "H;2026-12-01;1\nT;0;0.00\n"
+    assert s3 == "H;2026-12-01;1\nT;0;0.00\n"
 
 
 def test_s4_content_has_header_and_one_line_per_row(volumes_root):

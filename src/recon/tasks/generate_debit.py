@@ -1,5 +1,11 @@
 """Gera as fontes de débito nos Volumes do `landing` (RECON-35).
 
+Numa execução com a data de referência R, grava:
+- S4: os cadastros da carga inicial, com a data de início do histórico no nome;
+- S1: os 24 arquivos de eventos das transações de R;
+- S2 e S3: o pagamento e o extrato de R, só se R for dia útil. Os itens são as capturas de dias
+  anteriores que liquidam em R.
+
 Tudo é função pura de (semente, data), então rodar de novo para a mesma data e a mesma semente
 reescreve os mesmos arquivos com o mesmo conteúdo. A data de referência vem do parâmetro do job,
 nunca de `current_date()` (ADR-0003, regra comum 1).
@@ -9,11 +15,16 @@ from datetime import date
 from pathlib import Path
 
 from recon.generator import files
-from recon.generator.business_calendar import calendar_days
+from recon.generator.business_calendar import calendar_days, is_business_day
 from recon.generator.merchants import make_contracts, make_merchants
+from recon.generator.settlement import build_credits, build_items
+from recon.generator.transactions import make_transactions
 
 VOLUMES_ROOT = Path("/Volumes")
 DEFAULT_MERCHANT_COUNT = 200
+S1_VOLUME = "s1_gateway"
+S2_VOLUME = "s2_liquidacao"
+S3_VOLUME = "s3_extrato"
 S4_VOLUME = "s4_cadastros"
 
 
@@ -52,7 +63,7 @@ def generate(
     day = _parse_date("reference_date", reference_date)
     start = _parse_date("history_start", history_start)
     seed_number = _parse_positive_int("seed", seed)
-    _parse_positive_int("transactions_per_day", transactions_per_day)
+    per_day = _parse_positive_int("transactions_per_day", transactions_per_day)
     if day < start:
         raise ValueError(f"reference_date {day} é anterior a history_start {start}")
 
@@ -63,10 +74,38 @@ def generate(
         "contracts": files.render_s4_contracts(contracts),
         "calendar": files.render_s4_calendar(calendar_days()),
     }
-    return [
+    written = [
         write_file(volumes_root, catalog, S4_VOLUME, files.s4_file_name(entity, start), content)
         for entity, content in s4_files.items()
     ]
+
+    transactions = make_transactions(seed_number, day, merchants, per_day)
+    for hour, content in enumerate(files.render_s1_files(day, transactions)):
+        name = files.s1_file_name(day, hour + 1)
+        written.append(write_file(volumes_root, catalog, S1_VOLUME, name, content))
+
+    if is_business_day(day):
+        items = build_items(seed_number, day, start, per_day, merchants, contracts)
+        credits = build_credits(day, items)
+        written.append(
+            write_file(
+                volumes_root,
+                catalog,
+                S2_VOLUME,
+                files.s2_file_name(day),
+                files.render_s2(day, items),
+            )
+        )
+        written.append(
+            write_file(
+                volumes_root,
+                catalog,
+                S3_VOLUME,
+                files.s3_file_name(day),
+                files.render_s3(day, credits),
+            )
+        )
+    return written
 
 
 def run(spark, context) -> None:
