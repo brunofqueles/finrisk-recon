@@ -19,7 +19,8 @@ Convenções de trabalho do repositório `finrisk-recon` (plataforma de concilia
 | `tests/unit/` | Testes unitários | Criada na RECON-34 |
 | `pyproject.toml` e `requirements-dev.txt` | Configuração e versões do lint (ruff) e dos testes (pytest) | Criados na RECON-34 |
 | `data_contracts/` | Contratos de dados das fontes S1 a S4 | Planejada |
-| `resources/` e `databricks.yml` | Bundle: jobs, pipelines e dashboards | Planejada (épico E2) |
+| `notebooks/` | Notebook de entrada dos jobs, o único do projeto, sem lógica de negócio (ADR-0008) | Criada na RECON-35 |
+| `resources/` e `databricks.yml` | Bundle: jobs, pipelines e dashboards | Criados na RECON-35 (só o target `dev`); `qa` e `prod` no épico E2 |
 | `.github/` | Modelo de PR e workflows | Modelo criado na RECON-20; workflow da V-10 na RECON-24; workflow de CI (lint e testes) na RECON-34 |
 
 Uma pasta planejada só é criada quando chega o primeiro arquivo da história que a usa.

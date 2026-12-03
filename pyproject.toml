@@ -17,6 +17,11 @@ extend-exclude = ["spikes"]
 # erros prováveis (B) e sintaxe moderna (UP).
 select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
 
+[tool.ruff.lint.per-file-ignores]
+# O notebook de entrada usa `spark` e `dbutils`, globais do Databricks (F821), e só importa
+# o pacote depois de acrescentar o código ao sys.path (E402). Vale só para essa pasta.
+"notebooks/*" = ["F821", "E402"]
+
 [tool.ruff.format]
 # O ruff 0.17 também formata blocos ```python dentro de .md; a documentação fica fora do CI.
 exclude = ["*.md"]
