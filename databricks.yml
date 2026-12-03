@@ -9,6 +9,12 @@ include:
 variables:
   catalog:
     description: Catálogo do ambiente (um valor por target)
+  seed:
+    description: Semente do gerador de dados (um valor por target)
+  transactions_per_day:
+    description: Transações geradas por dia (um valor por target)
+  history_start:
+    description: Data de início do histórico, AAAA-MM-DD (carga inicial do S4 e vigência dos contratos)
 
 targets:
   dev:
@@ -16,3 +22,6 @@ targets:
     mode: development
     variables:
       catalog: recon_dev
+      seed: 42
+      transactions_per_day: 10000
+      history_start: "2026-12-01"
