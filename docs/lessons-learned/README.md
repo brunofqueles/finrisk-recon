@@ -31,3 +31,4 @@ O identificador é `S` + número da sprint + sequencial (`S03-01`).
 | Arquivo | Período | Lições |
 |---|---|---|
 | `sprint-03.md` | 23 a 27/11/2026 | S03-01 a S03-22 |
+| `sprint-04.md` | 30/11 a 04/12/2026 | S04-01 a S04-23 |
