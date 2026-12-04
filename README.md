@@ -6,7 +6,7 @@ Plataforma de conciliação financeira de pagamentos — **Plataforma 1 de 6** d
 
 Plataforma de dados que integra eventos do gateway, arquivos de liquidação da adquirente, extrato bancário e cadastros de contratos para identificar divergências entre transações **autorizadas, capturadas, liquidadas e efetivamente recebidas** (conciliação em 3 vias).
 
-O contexto é a **AlfaPay**, uma subadquirente de cartões **fictícia**. Todos os dados são **100% sintéticos** (gerados com Faker).
+O contexto é a **AlfaPay**, uma subadquirente de cartões **fictícia**. Todos os dados são **100% sintéticos** (gerados por um gerador do projeto, em Python).
 
 ## O que a plataforma detecta
 
@@ -36,3 +36,4 @@ Em desenvolvimento. Entrega do MVP (R1) prevista para **15/01/2027**, após o re
 - [Arquitetura](docs/architecture/arquitetura.md): diagrama, ambientes e layout de catálogos, schemas e Volumes.
 - [Modelo de dados](docs/architecture/modelo-de-dados.md): tabelas, chaves e colunas de cada camada e as decisões do modelo.
 - [ADRs](docs/architecture/adr/): decisões de arquitetura.
+- [Lições aprendidas](docs/lessons-learned/): o que deu certo e o que deu errado em cada sprint, com a regra que passamos a seguir.

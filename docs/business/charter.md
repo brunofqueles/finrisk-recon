@@ -1,9 +1,11 @@
 # Charter de Negócio — Plataforma de Conciliação Financeira de Pagamentos
 
 **Programa:** FinRisk (guarda-chuva com 6 plataformas) · **Plataforma 1 de 6**
-**Versão:** 2.2 — V-10 verificada, V-11 adicionada e decisão D-13 (26/11/2026). A data do R1 (15/01/2027) não muda; o escopo ganha 1,5 hora de trabalho (D-13). Base da v2.1: re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
+**Versão:** 2.3 — sincronização com as Sprints 3 e 4 (04/12/2026): adiamento da quebra dos épicos de 27/11 para 30/11, gatilho de recalibração, decisões do planejamento de 30/11 e do ponto de controle de 04/12 (cenários de realismo, TPV e painéis de SLO no dashboard, preparação do repositório público) e Faker retirado dos textos. A data do R1 (15/01/2027) não muda; revalidação em 18/12/2026. Base da v2.2: V-10 verificada, V-11 adicionada e decisão D-13 (26/11/2026), com o escopo ganhando 1,5 hora de trabalho. Base da v2.1: re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
 **Localização oficial:** repositório GitHub, `docs/business/charter.md` (cópia única; o Confluence apenas referencia)
 **Convenção:** itens marcados **[PREMISSA]** são decisões de laboratório propostas, não fatos de mercado. Itens marcados **[VALIDAR]** dependem de confirmação prática no Databricks Free Edition ou nas ferramentas gratuitas.
+
+**Precedência:** nas seções 4 a 9, onde este Charter divergir de `docs/architecture/modelo-de-dados.md` (decisões de 30/11/2026), vale o modelo de dados. A lista do que muda nessas seções está na seção 9 daquele documento e ainda não foi aplicada aqui.
 
 ---
 
@@ -34,7 +36,7 @@ Identificar:
 | Produtos no MVP | Cartão de débito, crédito à vista e crédito parcelado [PREMISSA] |
 | Fora do MVP | Pix, antecipação de recebíveis, registradoras de recebíveis |
 | Volume simulado | Parametrizável. Início com 10 mil transações/dia em DEV e alvo de 100 mil/dia com 30 dias de histórico — confirmado |
-| Dados | 100% sintéticos (Faker) |
+| Dados | 100% sintéticos (gerador do projeto, só com a biblioteca padrão do Python) |
 
 ## 4. Fontes de dados
 
@@ -93,7 +95,7 @@ Um item só é **CONCILIADO** quando as três pontas existem e batem dentro da t
 
 ## 8. Geração de dados e gabarito
 
-O gerador (Faker) injeta falhas com taxas configuráveis. Valores iniciais propostos [PREMISSA]:
+O gerador do projeto injeta falhas com taxas configuráveis. Valores iniciais propostos [PREMISSA]:
 
 | Cenário injetado | Taxa inicial |
 |---|---|
@@ -135,7 +137,8 @@ Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O mot
 
 ### R1 (MVP maduro) — dentro do escopo
 
-- Gerador de dados com Faker: cadastros, contratos, ciclo de vida de transações, liquidação e extrato, com injeção de falhas e `ground_truth`.
+- Gerador de dados do projeto, só com a biblioteca padrão do Python: cadastros, contratos, ciclo de vida de transações, liquidação e extrato, com injeção de falhas e `ground_truth`.
+- Cenários de realismo no gerador (decisão de 04/12/2026, D-10): arquivo duplicado, evento fora de ordem com reentrega do mesmo `event_id`, janela de eventos tardios parametrizável, captura parcial e reenvio sinalizado do S2. A lista completa dos candidatos está na seção 9 do `modelo-de-dados.md`.
 - Ingestão streaming de S1 e batch de S2, S3 e S4.
 - Arquitetura Medallion (Bronze, Silver e Gold) em Delta Lake, com governança no Unity Catalog.
 - Motor de conciliação 3 vias parametrizado, em Python orientado a objetos com PySpark.
@@ -144,13 +147,15 @@ Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O mot
 - Linhagem básica fonte → Bronze → Silver → Gold, documentada e conferida no Catalog (a V-08 confirmou a linhagem automática em notebook; falta conferir em jobs e pipelines).
 - Baselines: de projeto (plano original e re-baseline) e de dados (volumes e taxas de falha).
 - Tabela de execuções (observabilidade mínima: duração, volumes, falhas e bytes por tabela, como insumo do modelo de custos do R2).
-- Um dashboard com K1 a K6.
+- Um dashboard com K1 a K6, o TPV e os painéis dos SLO-03 e SLO-04 (decisão de 04/12/2026).
 - CI no GitHub Actions (lint e testes unitários) e promoção DEV → QA → PROD simulada.
 - Documentação: ADRs, dicionário de dados e runbook mínimo.
 
 ### Fora do R1
 
 Pix, antecipação de recebíveis, registradoras de recebíveis, múltiplas adquirentes e bandeiras com formatos distintos, chargebacks, ledger de partidas dobradas, observabilidade avançada, modelo de custos completo (FinOps, R2), lineage avançado, ML, disaster recovery e data mesh.
+
+Ficam também fora do R1 os cenários de realismo adiados no ponto de controle de 04/12/2026: arquivo do dia seguinte ausente, arquivo de recuperação repetindo dados, liquidação dividida em mais de um pagamento e pagamento adiado por débito compensado.
 
 ### Roadmap
 
@@ -170,15 +175,17 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 | Início | 09/11/2026 |
 | Data-base original do R1 | **11/12/2026**, mantida como linha de base para medir desvio |
 | Re-baseline do R1 | **15/01/2027**, registrado em 23/11/2026 (D-10). Risco declarado até **01/02/2027**. Motivos: escopo ampliado na v2.0, capacidade reduzida de 7 a 8 para 5 horas por dia (outro projeto), Sprint 2 não executada e pausa de 21 a 25/12 |
-| Sprints | Semanais, de segunda a sexta (D-08). Sprint 1 (09–13/11), concluída; Sprint 2 (16–20/11), não executada; Sprint 3 (23–27/11), em andamento; Sprint 4 (30/11–04/12); Sprint 5 (07–11/12); Sprint 6 (14–18/12); sem sprint de 21 a 25/12; Sprint 7 (28/12–01/01); Sprint 8 (04–08/01); Sprint 9 (11–15/01) |
+| Sprints | Semanais, de segunda a sexta (D-08). Sprint 1 (09–13/11), concluída; Sprint 2 (16–20/11), não executada; Sprint 3 (23–27/11), concluída; Sprint 4 (30/11–04/12), encerrada em 04/12; Sprint 5 (07–11/12); Sprint 6 (14–18/12); sem sprint de 21 a 25/12; Sprint 7 (28/12–01/01); Sprint 8 (04–08/01); Sprint 9 (11–15/01) |
 | Unidade de estimativa | 1 ponto = 1 hora estimada (D-09) |
 | Dedicação | De 09 a 13/11/2026: 7 a 8 horas por dia. A partir de 23/11/2026: **5 horas por dia**, de segunda a sexta, exceto feriados e a pausa de 21 a 25/12 (retorno em 28/12) |
 | Dias úteis | 33, de 24/11/2026 a 15/01/2027 (sem 21 a 25/12 e sem 01/01), o que dá **165 horas** de capacidade |
-| Esforço estimado | 116 a 157 horas na estimativa inicial, a recalibrar. Até 27/11/2026 os épicos E2 a E8 são quebrados em histórias com estimativa, e o total é comparado com as 165 horas de capacidade |
+| Esforço estimado | 116 a 157 horas na estimativa inicial. Em 30/11/2026 os épicos E2 a E8 foram quebrados em histórias com estimativa (RECON-31). Em 04/12/2026, o que faltava do R1 eram 71,5 pontos (já com os acréscimos de 04/12), contra 123 horas de capacidade até 15/01/2027: margem nominal de 51,5 horas, que só vale com 5 horas todos os dias. Pelo ritmo das Sprints 3 e 4 (15 a 16,5 pontos por semana), a margem seria de 2 a 9 pontos [PREMISSA: o ritmo se repete; amostra de duas sprints] |
 | Resultado da Sprint 1 | 6 histórias concluídas (12 pontos), com 10,8 horas reais contra 12 estimadas (0,9×). A amostra é pequena e heterogênea, e não sustenta ainda um fator de correção |
-| Ponto de controle interno | O ponto de 30/11 foi encerrado no re-baseline. O novo ponto de controle é definido até 27/11/2026, junto com a quebra dos épicos |
+| Resultado das Sprints 3 e 4 | Sprint 3: 7 histórias concluídas (15 de 19 pontos, 79%), com 13,6 horas reais contra 15 estimadas (0,91×). Sprint 4: 8 histórias concluídas, sem contar as duas de documentação do fim da sprint (RECON-41 e RECON-64): 15,5 pontos e 12,8 horas reais contra 15,5 estimadas (0,82×); a conta completa está na retrospectiva da Sprint 4. A amostra segue pequena e heterogênea, e não sustenta um fator de correção. Retrospectivas no Confluence |
+| Ponto de controle interno | O ponto de 30/11 foi encerrado no re-baseline. O ponto de controle de 04/12/2026 foi feito, com seis decisões (D-10 e retrospectiva da Sprint 4). A revalidação da data do R1 é em 18/12/2026, último dia útil antes da pausa de Natal |
 | Regra de escopo | O escopo do R1 é o descrito neste Charter. Incluir algo novo exige retirar algo de esforço equivalente ou mover a data. Desde a v2.0, mover a data é permitido, desde que registrado (D-10). Regra de parada: o que não contribui para um critério de aceite da release vai para o backlog da release seguinte |
 | Recalibragem | A primeira recalibragem estava prevista para 13/11/2026 e foi feita em 23/11/2026, depois da Sprint 2 não executada: horas reais contra a estimativa, resultados das validações e nova data do R1 |
+| Gatilho de recalibração | Recalibrar o plano quando a capacidade diária mudar ou quando uma sprint entregar menos de 50% do planejado (regra da retrospectiva da Sprint 1). Não disparou na Sprint 3 (79%) nem na Sprint 4 (acima de 50%) |
 
 ## 11. Premissas, restrições e itens a validar
 
@@ -191,7 +198,7 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 
 Os registros ficam em `docs/validation/`.
 
-| ID | Item | Situação em 26/11/2026 |
+| ID | Item | Situação em 04/12/2026 |
 |---|---|---|
 | V-01 | Databricks Asset Bundles e Terraform funcionam no Free Edition? | **Verificado em 12/11/2026 (RECON-16).** Um bundle com três targets (dev, qa e prod) roda no mesmo workspace, com o catálogo escolhido por variável. O provedor Terraform direto e a autenticação sem navegador não foram testados. Registro: `docs/validation/v-01-asset-bundles.md` |
 | V-02 | É possível criar catálogos e schemas separados por ambiente? Senão, usar prefixo de schema | **Verificado em 11/11/2026 (RECON-14).** O Free cria catálogo, schema e Volume, o que sustenta a D-03. Registro: `docs/validation/v-02-v-03-catalogos-volumes-streaming.md` |
@@ -228,25 +235,25 @@ Os registros ficam em `docs/validation/`.
 | D-02 | Estrutura do Confluence | **Decidido:** espaço `FINRISK` criado, com uma seção por plataforma |
 | D-03 | Separação de ambientes | **Decidido (ADR-0001):** um catálogo por ambiente (dev, qa e prod) no mesmo workspace, após a V-01 e a V-02. Ver `docs/architecture/adr/0001-ambientes-catalogo-por-ambiente.md` |
 | D-04 | Idioma | **Decidido:** documentação em português do Brasil; código e identificadores em inglês. Registrado em `CONTRIBUTING.md` (RECON-20) |
-| D-05 | Visibilidade do repositório | Privado por ora. Decidir a abertura quando o README estiver apresentável |
+| D-05 | Visibilidade do repositório | Privado por ora. Decidir a abertura quando o README estiver apresentável. Em 04/12/2026: nada fica público antes da história de preparação (RECON-74, Sprint 5): varredura completa do histórico, decisão sobre o e-mail dos autores dos commits, licença e README público |
 | D-06 | Organização dos repositórios | **Decidido:** um repositório por plataforma; este é `finrisk-recon` |
 | D-07 | Prazo do MVP | **Revisto pela D-10:** 11/12/2026 é a data-base original. O re-baseline do R1 é 15/01/2027, registrado em 23/11/2026, com risco declarado até 01/02/2027. O ponto de controle de 30/11 foi encerrado |
 | D-08 | Cadência de sprints | **Decidido:** sprints semanais, de segunda a sexta |
 | D-09 | Unidade de estimativa | **Decidido:** 1 ponto = 1 hora estimada. O tempo real é anotado em comentário em cada item concluído |
-| D-10 | Qualidade acima do prazo | **Decidido em 11/11/2026:** o escopo do R1 foi ampliado com governança de dados e telemetria; o prazo é consequência da qualidade. A recalibragem prevista para 13/11/2026 foi feita em 23/11/2026 e fixou o re-baseline do R1 em 15/01/2027, mantendo 11/12/2026 como data-base original. Regra de parada na seção 10 |
+| D-10 | Qualidade acima do prazo | **Decidido em 11/11/2026:** o escopo do R1 foi ampliado com governança de dados e telemetria; o prazo é consequência da qualidade. A recalibragem prevista para 13/11/2026 foi feita em 23/11/2026 e fixou o re-baseline do R1 em 15/01/2027, mantendo 11/12/2026 como data-base original. Regra de parada na seção 10. Em 30/11/2026, a quebra dos épicos E2 a E8 e a revalidação da data do R1, previstas para 27/11/2026, foram feitas (RECON-31); a data de 15/01/2027 não mudou. Em 04/12/2026, no ponto de controle, entraram pela mesma regra: cenários de realismo no R1 (arquivo duplicado, evento fora de ordem com janela de eventos tardios parametrizável, captura parcial e reenvio sinalizado do S2), o TPV e os painéis dos SLO-03 e SLO-04 no dashboard, os notebooks de exploração (RECON-72) e a história de preparação do repositório público (RECON-74). Efeito: +8 pontos sobre o backlog (RECON-72 com 1,5; RECON-73 com 2,5; RECON-74 com 3; RECON-49 e RECON-59 com +0,5 cada), já contados nos 71,5 pontos pendentes. A data do R1 não muda, com revalidação em 18/12/2026 |
 | D-11 | Estrutura de releases | **Decidido:** R1 MVP maduro; R2 FinOps e observabilidade; R3 domínio financeiro avançado; R4 maturidade |
 | D-12 | Provedor de referência do modelo de custos | **Decidido em 11/11/2026 (RECON-22):** AWS. O Free Edition roda na AWS (região us-east-2), e a V-09 mostra que o custo de referência vem de DBU × preço de lista nessa região. O ADR fica na RECON-23 |
 | D-13 | V-11 e pasta de lições aprendidas dentro do R1 | **Decidido em 26/11/2026:** a V-11 (conectar o Claude Code ao Databricks Free, RECON-27, Sprint 4, 1 h) e a pasta `docs/lessons-learned/` (RECON-26, Sprint 3, 0,5 h) entram no R1. É uma exceção consciente à regra de parada da seção 10: as lições alimentam o runbook (critério 7), e a V-11 não contribui diretamente para nenhum critério de aceite, sendo uma aposta de produtividade. Efeito: +1,5 h sobre o esforço estimado de 116 a 157 h, contra 165 h de capacidade. A data de 15/01/2027 não muda; a margem é revisada na revisão de segunda-feira (30/11/2026), e a data só se move se a recalibração indicar, com registro (D-10) |
 
 ## 14. Próximos passos
 
-**Concluído até 26/11/2026:** Jira conectado ao GitHub; épicos E1 a E8; Sprint 1 concluída (6 histórias, 12 pontos); validações V-01 a V-10 registradas em `docs/validation/`; estrutura do repositório e convenções (`CONTRIBUTING.md`, modelo de PR e runbook); ADR-0000 (modelo) e ADR-0001 (ambientes).
+**Concluído até 04/12/2026:** Jira conectado ao GitHub; épicos E1 a E10; Sprints 1 e 3 concluídas (6 histórias e 12 pontos; 7 histórias e 15 pontos) e Sprint 4 encerrada em 04/12; validações V-01 a V-11 (seção 11); ADR-0000 a ADR-0008; arquitetura e ambientes (`arquitetura.md`); modelo de dados com nove decisões (`modelo-de-dados.md`); três catálogos e privilégios do service principal da CI; CI mínimo; primeiro bundle com um job de três tarefas e o gerador de débito das quatro fontes (RECON-35).
 
-1. Sprint 3 (23–27/11): V-10 (RECON-24, concluída em 26/11), pasta de lições aprendidas (RECON-26), arquitetura de ambientes com o layout de catálogos, schemas e Volumes (RECON-17), ADRs restantes (RECON-19 e RECON-23) e modelo de dados (RECON-18, que pode passar para a Sprint 4). Sprint 4 (30/11–04/12): V-11 (RECON-27).
-2. Até 27/11: quebrar os épicos E2 a E8 em histórias com estimativa, revalidar a data de 15/01/2027, definir o novo ponto de controle interno e criar os épicos de governança de dados e de FinOps.
-3. Verificar cedo o que as validações deixaram em aberto: cota diária de compute e volume (V-05), tags de custo nos jobs (V-09), catálogo parametrizado no dashboard do bundle (V-04) e a forma de empacotar o código, a decidir por ADR antes do épico E2.
-4. Estratégia de engenharia: branches, CI/CD e promoção entre ambientes (épico E2).
-5. Contratos de dados e regras de qualidade das fontes S1 a S4, no épico de governança de dados.
+1. Sprint 5 (07–11/12): ingerir o S4, o S2, o S3 e o S1 até a Silver, a Gold mínima e o esqueleto fim a fim por job (RECON-36 a RECON-40), a preparação do repositório público (RECON-74) e a rotina da sprint.
+2. Em 18/12/2026: revalidar a data de 15/01/2027, com as ingestões e a Gold mínima já medidas, e registrar o resultado pela D-10.
+3. Depois: fatias por cenário (C0 a C10, com os cenários de realismo da D-10), contratos de dados e qualidade (G1 a G5), observabilidade e dashboard com TPV e SLOs (O1 e O2), notebooks de exploração (RECON-72), promoção DEV → QA → PROD (P1, RECON-60) e cota diária de compute (M1, RECON-61).
+4. Verificar cedo o que ainda está em aberto: a cota diária de compute (V-05), as tags de custo nos jobs (V-09), o catálogo parametrizado no dashboard do bundle (V-04) e os targets `qa` e `prod` do bundle, que nunca foram testados.
+5. Decidir: teste de integração automatizado no Databricks, simulação de custos antes do R2 e a aplicação ao Charter das mudanças listadas na seção 9 do `modelo-de-dados.md`.
 
 ## 15. Histórico de versões
 
@@ -258,3 +265,4 @@ Os registros ficam em `docs/validation/`.
 | 2.0 | Escopo do R1 ampliado (governança de dados e telemetria de custo). Roadmap em quatro releases (R1 a R4); chargebacks e estornos pós-liquidação movidos para o R3. Critérios de aceite 8 a 12. V-08 e V-09 adicionados. Decisões D-08 a D-12; D-07 revista. Nota de vocabulário entre contrato de dados e contrato comercial. Data do R1 passa a re-baseline na recalibragem de 13/11 |
 | 2.1 | Re-baseline do R1 para 15/01/2027, mantida a data-base original de 11/12/2026, com risco declarado até 01/02/2027. Capacidade de 5 horas por dia e pausa de 21 a 25/12; sprints 6 a 9. Resultados das validações V-01 a V-09 e inclusão da V-10. Decisões D-03, D-04 e D-12 fechadas; D-07 e D-10 atualizadas. Ponto de controle de 30/11 encerrado |
 | 2.2 | V-10 verificada (RECON-24) e V-11 adicionada. Decisão D-13: a V-11 e a pasta de lições aprendidas entram no R1, com +1,5 h de esforço; a data de 15/01/2027 não muda e a margem é revisada em 30/11/2026. Próximos passos atualizados |
+| 2.3 | Sincronização com as Sprints 3 e 4 (RECON-64, 04/12/2026): coluna de situação das validações atualizada para 04/12 (a V-11 já estava verificada na tabela); adiamento da quebra dos épicos e da revalidação da data do R1, de 27/11 para 30/11 (D-10); linha do gatilho de recalibração e resultados das Sprints 3 e 4 no cronograma; decisões do ponto de controle de 04/12 (cenários de realismo, TPV e painéis dos SLO-03 e SLO-04, preparação do repositório público; D-05 e D-10); Faker retirado dos textos, porque o gerador usa só a biblioteca padrão (registro da RECON-35); nota de precedência do modelo de dados. As seções 4 a 9 seguem como na v2.2; as mudanças delas estão na seção 9 de `modelo-de-dados.md` |

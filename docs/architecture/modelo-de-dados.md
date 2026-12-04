@@ -49,7 +49,7 @@ Conteúdo é o conjunto das colunas de negócio da fonte, sem identificadores t�
 
 **Descartado.** (a) RN-05 literal só com o grão corrigido: um reenvio real do S2 viraria "duplicado" e manteria o pagamento errado. (b) O último vence: com chegada fora de ordem, "último" depende da ordem de chegada, e um duplicado ruim sobrescreveria o bom.
 
-**Limite.** O caminho de correção só é exercitado se o cenário "reenvio sinalizado" entrar no R1 (decisão do ponto de controle de 04/12, D-10). O modelo comporta as colunas sem custo; código e teste desse caminho dependem do cenário.
+**Limite.** O cenário "reenvio sinalizado" entrou no R1 no ponto de controle de 04/12 (D-10, RECON-73), então o caminho de correção passa a ser exercitado. O modelo comporta as colunas sem custo; código e teste desse caminho dependem do cenário.
 
 ### 1.3 Identificador do registro de origem
 
@@ -498,7 +498,7 @@ erDiagram
 
 ## 9. O que muda no Charter (v2.3, RECON-64)
 
-Este documento não edita o Charter. A lista abaixo é o insumo da versão 2.3.
+Este documento não edita o Charter. A lista abaixo é o insumo da aplicação dessas mudanças ao Charter. A versão 2.3 (RECON-64, 04/12/2026) aplicou só calendário, decisões e textos; as mudanças de conteúdo abaixo ainda não foram aplicadas às seções 4 a 9, e o Charter 2.3 declara que, onde divergir, vale este modelo.
 
 - **Seção 4 (fontes):** o S3 passa a ser crédito por pagamento, com referência ao pagamento do S2; o S2 passa a ter cabeçalho e rodapé com totais de controle, ajustes tipados e status de pagamento; o S1 passa a ter tipo e sequência do evento; o S4 passa a ser só CSV, como carga inicial mais mudanças.
 - **Seção 5 (modelo conceitual):** a conciliação 3 vias tem dois níveis, item (S1 × S2) e pagamento (S2 líquido × S3).
@@ -516,7 +516,7 @@ Este documento não edita o Charter. A lista abaixo é o insumo da versão 2.3.
   - K7 passa a ter quebra por subtipo; o denominador (por fonte ou total) é definido na O2 (RECON-59).
   - K8 usa `status_assigned_at` e `trigger_ingested_at`.
 - **Lacuna:** transação capturada de lojista sem contrato vigente na data da captura (decisão 1.9).
-- **Cenários candidatos ao R1**, que são escopo novo e seguem a D-10, a decidir no ponto de controle de 04/12: arquivo duplicado e arquivo do dia seguinte ausente; arquivo de recuperação repetindo dados; reenvio de pagamento sinalizado; pagamento adiado por débito compensado; evento fora de ordem e reentrega do mesmo `event_id`; liquidação dividida em mais de um pagamento; captura parcial; janela de eventos tardios parametrizável. Ficam para o R2 ou o R3: duplicidade provável (mesmo cartão, valor e data com ids diferentes), apresentação tardia até 30 dias, deduções por fatura, chargeback, antecipação, cessão e gravame, registradoras e câmbio.
+- **Cenários de realismo, decididos no ponto de controle de 04/12 (D-10):** entram no R1 o arquivo duplicado, o evento fora de ordem com reentrega do mesmo `event_id` e a janela de eventos tardios parametrizável, a captura parcial e o reenvio sinalizado do S2 (RECON-73). Ficam para o R2: arquivo do dia seguinte ausente, arquivo de recuperação repetindo dados, liquidação dividida em mais de um pagamento e pagamento adiado por débito compensado. Ficam para o R2 ou o R3: duplicidade provável (mesmo cartão, valor e data com ids diferentes), apresentação tardia até 30 dias, deduções por fatura, chargeback, antecipação, cessão e gravame, registradoras e câmbio.
 
 ## 10. Premissas, riscos e itens em aberto
 
