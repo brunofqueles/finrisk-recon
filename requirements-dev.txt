@@ -3,3 +3,7 @@
 # Instalar: pip install -r requirements-dev.txt
 ruff==0.17.6
 pytest==9.2.0
+# Spark local para os testes da Bronze e da Silver (RECON-36). Mesma versão do serverless
+# (Spark 4.2.0, observado na RECON-35). Pesa cerca de 450 MB e precisa de Java 17 ou mais: o CI usa
+# o Java 17 do runner; sem Java compatível, os testes com Spark são pulados fora do CI.
+pyspark==4.2.0
