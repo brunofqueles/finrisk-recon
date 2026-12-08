@@ -17,7 +17,7 @@ jobs:
   lint-test:
     name: Lint e testes
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
@@ -34,7 +34,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instalar ruff e pytest
+      - name: Instalar ruff, pytest e pyspark
         run: pip install -r requirements-dev.txt
 
       - name: Lint
@@ -43,5 +43,9 @@ jobs:
       - name: Formato
         run: ruff format --check .
 
+      # O Spark 4 precisa de Java 17 ou mais; o runner traz o 17 instalado (JAVA_HOME_17_X64).
+      - name: Java 17 para o Spark local
+        run: echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+
       - name: Testes
-        run: pytest
+        run: pytest -ra

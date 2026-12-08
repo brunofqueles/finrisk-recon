@@ -42,3 +42,14 @@ resources:
               seed: ${var.seed}
               transactions_per_day: ${var.transactions_per_day}
               history_start: ${var.history_start}
+
+        - task_key: ingest_s4
+          depends_on:
+            - task_key: generate_debit
+          notebook_task:
+            notebook_path: ../notebooks/run_task.py
+            base_parameters:
+              task_name: ingest_s4
+              catalog: ${var.catalog}
+              code_path: ${workspace.file_path}/src
+              reference_date: "{{job.parameters.reference_date}}"

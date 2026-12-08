@@ -1,0 +1,255 @@
+"""Silver do S4: tipos, validação e versões que só acrescentam (RECON-36).
+
+A Silver interpreta a linha crua da Bronze, converte os tipos e classifica cada registro dentro
+do seu grão (modelo de dados, seção 5.1 e decisão 1.2). Nada é atualizado no lugar (RN-09): se a
+classificação de um registro muda, entra uma linha nova com `record_rev` maior.
+
+A lógica é a do notebook `notebooks/silver/s4_silver.ipynb`, validado no Databricks.
+
+Limites desta versão (RECON-36):
+- Linha ou arquivo inválido interrompe a tarefa com `ValueError`. A quarentena (RN-10) é da C2
+  (RECON-44).
+- O S4 não tem marcador de correção, então só valem as linhas 0, 1 e 4 da decisão 1.2:
+  `ORIGINAL`, `DUPLICATE` de subtipo `REPETICAO` e `DUPLICATE` de subtipo `CONFLITO`.
+  `ARQUIVO_REPETIDO` e `REENTREGA` dependem da `silver.file_registry` e ficam para a C1.
+- Na ordem de entrega (decisão 1.4) duas linhas de conteúdos diferentes do mesmo arquivo e do
+  mesmo grão empatam, porque a Bronze não guarda a posição da linha no arquivo. O desempate é o
+  `source_record_id`: estável, mas arbitrário.
+"""
+
+from pyspark.sql import Column, DataFrame, SparkSession, Window
+from pyspark.sql import functions as F
+
+from recon.pipeline.sources import SEPARATOR, SILVER_CONTROL_COLUMNS, TYPE_FORMATS, Source
+
+DELIVERY_ORDER = [
+    "reference_date",
+    "file_sequence",
+    "source_file",
+    "occurrence_no",
+    "source_record_id",
+]
+
+
+def read_bronze(spark: SparkSession, table: str) -> DataFrame:
+    """As linhas cruas de uma entidade na Bronze."""
+    return spark.table(table).select("source_record_id", "source_file", "occurrence_no", "raw_line")
+
+
+def split_fields(lines: DataFrame, source: Source) -> DataFrame:
+    """Separa a linha crua em campos de texto; a linha de cabeçalho é descartada."""
+    parts = F.split("raw_line", SEPARATOR, -1)
+    texts = []
+    for position, column in enumerate(source.columns, start=1):
+        field = F.try_element_at(parts, F.lit(position))
+        texts.append(F.nullif(F.trim(field), F.lit("")).alias(column.name))
+    return lines.filter(F.col("raw_line") != source.header).select(
+        "source_record_id",
+        "source_file",
+        "occurrence_no",
+        "raw_line",
+        F.size(parts).alias("field_count"),
+        *texts,
+    )
+
+
+def convert_types(fields: DataFrame, source: Source) -> DataFrame:
+    """Converte os campos para os tipos e lista, por linha, o que está errado (`problems`)."""
+    count_message = F.concat(
+        F.lit("número de campos = "),
+        F.col("field_count").cast("string"),
+        F.lit(f", esperado {len(source.columns)}"),
+    )
+    problems = [F.when(F.col("field_count") != len(source.columns), count_message)]
+    typed = []
+    for column in source.columns:
+        text = F.col(column.name)
+        value = text.try_cast(column.sql_type)
+        shown = F.concat(F.lit(f"{column.name} = '"), text, F.lit("'"))
+        if column.required:
+            problems.append(F.when(text.isNull(), F.lit(f"{column.name} ausente (obrigatório)")))
+        bad_format = value.isNull()
+        if column.sql_type in TYPE_FORMATS:
+            bad_format = bad_format | ~text.rlike(TYPE_FORMATS[column.sql_type])
+        problems.append(
+            F.when(
+                text.isNotNull() & bad_format,
+                F.concat(shown, F.lit(f" não é {column.sql_type.lower()}")),
+            )
+        )
+        if column.domain:
+            outside = value.isNotNull() & ~value.isin(*column.domain)
+            problems.append(F.when(outside, F.concat(shown, F.lit(" fora do domínio"))))
+        typed.append(value.alias(column.name))
+    return fields.select(
+        "source_record_id",
+        "source_file",
+        "occurrence_no",
+        "raw_line",
+        *typed,
+        F.array_compact(F.array(*problems)).alias("problems"),
+    )
+
+
+def add_file_info(typed: DataFrame, source: Source) -> DataFrame:
+    """Lê a data de referência e a sequência do nome do arquivo (último trecho do caminho)."""
+    file_name = F.element_at(F.split("source_file", "/"), -1)
+    pattern = rf"^{source.file_prefix}_(\d{{4}})(\d{{2}})(\d{{2}})_(\d{{6}})\.csv$"
+
+    def name_part(group: int):
+        return F.regexp_extract(file_name, pattern, group)
+
+    reference_date = F.concat_ws("-", name_part(1), name_part(2), name_part(3)).try_cast("date")
+    file_sequence = name_part(4).try_cast("int")
+    wrong_name = reference_date.isNull() | file_sequence.isNull()
+    name_problem = F.when(
+        wrong_name,
+        F.lit(f"nome de arquivo fora do padrão {source.file_prefix}_AAAAMMDD_NNNNNN.csv"),
+    )
+    return (
+        typed.withColumn("reference_date", reference_date)
+        .withColumn("file_sequence", file_sequence)
+        .withColumn("problems", F.concat("problems", F.array_compact(F.array(name_problem))))
+    )
+
+
+def validate_rows(typed: DataFrame, source: Source, examples: int = 5) -> DataFrame:
+    """Para com `ValueError` se houver linha inválida; senão devolve as linhas sem `problems`."""
+    invalid = typed.filter(F.size("problems") > 0)
+    rows = invalid.select("source_file", "raw_line", "problems").limit(examples).collect()
+    if rows:
+        details = "; ".join(
+            f"{row['source_file']}: {row['raw_line']!r} -> {row['problems']}" for row in rows
+        )
+        raise ValueError(
+            f"S4 {source.entity}: {invalid.count()} linha(s) inválida(s). Exemplos: {details}"
+        )
+    return typed.drop("problems")
+
+
+def hash_columns(names) -> Column:
+    """sha2 dos valores unidos por `|`, com nulo como texto vazio (modelo de dados, seção 3)."""
+    values = [F.coalesce(F.col(name).cast("string"), F.lit("")) for name in names]
+    return F.sha2(F.concat_ws("|", *values), 256)
+
+
+def add_hashes(rows: DataFrame, source: Source) -> DataFrame:
+    """Calcula a chave do registro (grão) e o hash do conteúdo."""
+    return rows.withColumn("business_key", hash_columns(source.grain)).withColumn(
+        "content_hash", hash_columns(source.content)
+    )
+
+
+def prepare_rows(lines: DataFrame, source: Source) -> DataFrame:
+    """Linhas cruas da Bronze -> linhas válidas, tipadas e com chave e hash (sem `raw_line`)."""
+    typed = add_file_info(convert_types(split_fields(lines, source), source), source)
+    return add_hashes(validate_rows(typed, source), source).drop("raw_line")
+
+
+def classify(rows: DataFrame) -> DataFrame:
+    """Classifica cada registro dentro do seu grão pela ordem de entrega (decisão 1.2)."""
+    group = Window.partitionBy("business_key").orderBy(*DELIVERY_ORDER)
+    ranked = (
+        rows.withColumn("rank_in_group", F.row_number().over(group))
+        .withColumn("first_id", F.first("source_record_id").over(group))
+        .withColumn("first_hash", F.first("content_hash").over(group))
+    )
+    is_first = F.col("rank_in_group") == 1
+    same_content = F.col("content_hash") == F.col("first_hash")
+    no_text = F.lit(None).cast("string")
+    return (
+        ranked.withColumn("record_role", F.when(is_first, "ORIGINAL").otherwise("DUPLICATE"))
+        .withColumn(
+            "duplicate_kind",
+            F.when(is_first, no_text).when(same_content, "REPETICAO").otherwise("CONFLITO"),
+        )
+        .withColumn("key_version_no", F.lit(1))
+        .withColumn(
+            "related_source_record_id", F.when(is_first, no_text).otherwise(F.col("first_id"))
+        )
+        .drop("rank_in_group", "first_id", "first_hash")
+    )
+
+
+def latest_revisions(existing: DataFrame) -> DataFrame:
+    """A revisão mais nova de cada registro que já está na Silver."""
+    newest_first = Window.partitionBy("source_record_id").orderBy(F.col("record_rev").desc())
+    ranked = existing.withColumn("rev_rank", F.row_number().over(newest_first))
+    return ranked.filter(F.col("rev_rank") == 1).drop("rev_rank")
+
+
+def select_new_rows(rows: DataFrame, existing: DataFrame) -> DataFrame:
+    """Só as linhas cujo `source_record_id` ainda não tem nenhuma revisão na Silver."""
+    known_ids = existing.select("source_record_id").distinct()
+    return rows.join(known_ids, on="source_record_id", how="left_anti")
+
+
+def plan_rows(new_rows: DataFrame, existing: DataFrame, source: Source, run_id: str) -> DataFrame:
+    """As linhas que entram na Silver: os registros novos e os que mudaram de classificação."""
+    business = [column.name for column in source.columns]
+    shared = [
+        "source_record_id",
+        "business_key",
+        "reference_date",
+        "file_sequence",
+        "source_file",
+        "occurrence_no",
+        "content_hash",
+        *business,
+    ]
+
+    # 1. Os grupos (business_key) tocados pelos registros novos: só eles precisam ser reavaliados.
+    latest = latest_revisions(existing)
+    touched = new_rows.select("business_key").distinct()
+
+    # 2. Cada grupo reúne o que já estava na Silver (revisão mais nova) e o que chegou agora.
+    old_rows = latest.join(touched, on="business_key", how="left_semi").select(*shared)
+    group = old_rows.unionByName(new_rows.select(*shared))
+
+    # 3. Classifica o grupo inteiro de novo, pela ordem de entrega.
+    classified = classify(group)
+
+    # 4. Compara com a classificação que cada registro já tinha na Silver.
+    previous = latest.select(
+        "source_record_id",
+        F.col("record_rev").alias("prev_rev"),
+        F.col("record_role").alias("prev_role"),
+        F.col("duplicate_kind").alias("prev_kind"),
+        F.col("key_version_no").alias("prev_version"),
+        F.col("related_source_record_id").alias("prev_related"),
+    )
+    unchanged = (
+        F.col("record_role").eqNullSafe(F.col("prev_role"))
+        & F.col("duplicate_kind").eqNullSafe(F.col("prev_kind"))
+        & F.col("key_version_no").eqNullSafe(F.col("prev_version"))
+        & F.col("related_source_record_id").eqNullSafe(F.col("prev_related"))
+    )
+
+    # 5. Entram os registros novos e os que mudaram de classificação, com a revisão seguinte.
+    control = [name for name, _ in SILVER_CONTROL_COLUMNS]
+    return (
+        classified.join(previous, on="source_record_id", how="left")
+        .filter(F.col("prev_rev").isNull() | ~unchanged)
+        .withColumn("record_rev", F.coalesce(F.col("prev_rev"), F.lit(0)) + 1)
+        .withColumn("version_effective_at", F.current_timestamp())
+        .withColumn("silver_run_id", F.lit(run_id))
+        .select(*business, *control)
+    )
+
+
+def append_rows(plan: DataFrame, target: str) -> int:
+    """Acrescenta o plano à tabela da Silver. Devolve quantas linhas entraram."""
+    written = plan.count()
+    if written:
+        plan.write.mode("append").insertInto(target)
+    return written
+
+
+def load_entity(
+    spark: SparkSession, source: Source, bronze_table: str, silver_table: str, run_id: str
+) -> int:
+    """Da Bronze à Silver de uma entidade: só o que ainda não está na Silver é interpretado."""
+    existing = spark.table(silver_table)
+    pending = select_new_rows(read_bronze(spark, bronze_table), existing)
+    plan = plan_rows(prepare_rows(pending, source), existing, source, run_id)
+    return append_rows(plan, silver_table)
