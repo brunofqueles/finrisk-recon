@@ -1,17 +1,21 @@
-"""Silver do S4: tipos, validação e versões que só acrescentam (RECON-36).
+"""Silver do S4, do S2 e do S3: tipos, validação e versões que só acrescentam (RECON-36 e 37).
 
 A Silver interpreta a linha crua da Bronze, converte os tipos e classifica cada registro dentro
 do seu grão (modelo de dados, seção 5.1 e decisão 1.2). Nada é atualizado no lugar (RN-09): se a
 classificação de um registro muda, entra uma linha nova com `record_rev` maior.
 
-A lógica é a do notebook `notebooks/silver/s4_silver.ipynb`, validado no Databricks.
+A lógica é a dos notebooks `notebooks/silver/s4_silver.ipynb` e `s2_s3_silver.ipynb`, validados
+no Databricks.
 
-Limites desta versão (RECON-36):
+Limites desta versão:
 - Linha ou arquivo inválido interrompe a tarefa com `ValueError`. A quarentena (RN-10) é da C2
   (RECON-44).
-- O S4 não tem marcador de correção, então só valem as linhas 0, 1 e 4 da decisão 1.2:
-  `ORIGINAL`, `DUPLICATE` de subtipo `REPETICAO` e `DUPLICATE` de subtipo `CONFLITO`.
-  `ARQUIVO_REPETIDO` e `REENTREGA` dependem da `silver.file_registry` e ficam para a C1.
+- Nenhuma fonte usa o marcador de correção ainda, então só valem as linhas 0, 1 e 4 da decisão
+  1.2: `ORIGINAL`, `DUPLICATE` de subtipo `REPETICAO` e `DUPLICATE` de subtipo `CONFLITO`. O
+  `resend_flag` do S2 é lido, mas não muda a classificação (RECON-73). `ARQUIVO_REPETIDO` e
+  `REENTREGA` dependem da `silver.file_registry` e ficam para a C1.
+- No S2 e no S3 o cabeçalho (`H`) e o rodapé (`T`) ficam só na Bronze: a `silver.file_registry`,
+  que os usaria, não faz parte da RECON-37.
 - Na ordem de entrega (decisão 1.4) duas linhas de conteúdos diferentes do mesmo arquivo e do
   mesmo grão empatam, porque a Bronze não guarda a posição da linha no arquivo. O desempate é o
   `source_record_id`: estável, mas arbitrário.
@@ -20,7 +24,13 @@ Limites desta versão (RECON-36):
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
-from recon.pipeline.sources import SEPARATOR, SILVER_CONTROL_COLUMNS, TYPE_FORMATS, Source
+from recon.pipeline.sources import (
+    CONTROL_TYPES,
+    SEPARATOR,
+    SILVER_CONTROL_COLUMNS,
+    TYPE_FORMATS,
+    Source,
+)
 
 DELIVERY_ORDER = [
     "reference_date",
@@ -37,13 +47,23 @@ def read_bronze(spark: SparkSession, table: str) -> DataFrame:
 
 
 def split_fields(lines: DataFrame, source: Source) -> DataFrame:
-    """Separa a linha crua em campos de texto; a linha de cabeçalho é descartada."""
+    """Separa a linha crua em campos de texto, sem as linhas que não são registros.
+
+    No S4 a linha descartada é a de nomes de colunas; no S2 e no S3, as de cabeçalho (`H`) e de
+    rodapé (`T`). Qualquer outra linha segue adiante e é conferida na validação.
+    """
     parts = F.split("raw_line", SEPARATOR, -1)
     texts = []
     for position, column in enumerate(source.columns, start=1):
         field = F.try_element_at(parts, F.lit(position))
         texts.append(F.nullif(F.trim(field), F.lit("")).alias(column.name))
-    return lines.filter(F.col("raw_line") != source.header).select(
+    if source.record_types:
+        first_field = F.trim(F.try_element_at(parts, F.lit(1)))
+        is_control = F.coalesce(first_field.isin(*CONTROL_TYPES), F.lit(False))
+        records = lines.filter(~is_control)
+    else:
+        records = lines.filter(F.col("raw_line") != source.header)
+    return records.select(
         "source_record_id",
         "source_file",
         "occurrence_no",
@@ -68,6 +88,11 @@ def convert_types(fields: DataFrame, source: Source) -> DataFrame:
         shown = F.concat(F.lit(f"{column.name} = '"), text, F.lit("'"))
         if column.required:
             problems.append(F.when(text.isNull(), F.lit(f"{column.name} ausente (obrigatório)")))
+        elif column.required_in:
+            missing = text.isNull() & F.col("record_type").isin(*column.required_in)
+            where = ", ".join(column.required_in)
+            message = f"{column.name} ausente (obrigatório em {where})"
+            problems.append(F.when(missing, F.lit(message)))
         bad_format = value.isNull()
         if column.sql_type in TYPE_FORMATS:
             bad_format = bad_format | ~text.rlike(TYPE_FORMATS[column.sql_type])
@@ -121,9 +146,8 @@ def validate_rows(typed: DataFrame, source: Source, examples: int = 5) -> DataFr
         details = "; ".join(
             f"{row['source_file']}: {row['raw_line']!r} -> {row['problems']}" for row in rows
         )
-        raise ValueError(
-            f"S4 {source.entity}: {invalid.count()} linha(s) inválida(s). Exemplos: {details}"
-        )
+        name = f"{source.code.upper()} {source.entity}"
+        raise ValueError(f"{name}: {invalid.count()} linha(s) inválida(s). Exemplos: {details}")
     return typed.drop("problems")
 
 
@@ -133,17 +157,54 @@ def hash_columns(names) -> Column:
     return F.sha2(F.concat_ws("|", *values), 256)
 
 
+def add_transaction_key(rows: DataFrame, source: Source) -> DataFrame:
+    """Deriva a `transaction_key` (RN-01) e a chave de origem do grão (S2).
+
+    Um ajuste sem transação de origem não tem `transaction_key`: o grão usa `PAYMENT:` mais o
+    pagamento (modelo de dados, seção 5.2).
+    """
+    has_transaction = F.lit(True)
+    for name in source.transaction_key_from:
+        has_transaction = has_transaction & F.col(name).isNotNull()
+    fallback = F.concat(F.lit("PAYMENT:"), F.col(source.origin_fallback))
+    return rows.withColumn(
+        "transaction_key", F.when(has_transaction, hash_columns(source.transaction_key_from))
+    ).withColumn("origin_key", F.coalesce("transaction_key", fallback))
+
+
 def add_hashes(rows: DataFrame, source: Source) -> DataFrame:
     """Calcula a chave do registro (grão) e o hash do conteúdo."""
-    return rows.withColumn("business_key", hash_columns(source.grain)).withColumn(
-        "content_hash", hash_columns(source.content)
+    if source.transaction_key_from:
+        rows = add_transaction_key(rows, source)
+    return (
+        rows.withColumn("business_key", hash_columns(source.grain))
+        .withColumn("content_hash", hash_columns(source.content))
+        .drop("origin_key")
     )
+
+
+def check_consistency(typed: DataFrame, source: Source) -> DataFrame:
+    """Regra de qualidade RN-10 (S2): no item, o líquido é o bruto menos a taxa."""
+    check = source.net_check
+    if check is None:
+        return typed
+    expected = F.col(check.gross) - F.col(check.fee)
+    inconsistent = (F.col("record_type") == check.record_type) & (F.col(check.net) != expected)
+    message = F.concat(
+        F.lit(f"{check.net} = "),
+        F.col(check.net).cast("string"),
+        F.lit(f", esperado {check.gross} - {check.fee} = "),
+        expected.cast("string"),
+    )
+    problem = F.array_compact(F.array(F.when(inconsistent, message)))
+    return typed.withColumn("problems", F.concat("problems", problem))
 
 
 def prepare_rows(lines: DataFrame, source: Source) -> DataFrame:
     """Linhas cruas da Bronze -> linhas válidas, tipadas e com chave e hash (sem `raw_line`)."""
-    typed = add_file_info(convert_types(split_fields(lines, source), source), source)
-    return add_hashes(validate_rows(typed, source), source).drop("raw_line")
+    typed = convert_types(split_fields(lines, source), source)
+    checked = add_file_info(check_consistency(typed, source), source)
+    return add_hashes(validate_rows(checked, source), source).drop("raw_line")
 
 
 def classify(rows: DataFrame) -> DataFrame:
@@ -186,7 +247,7 @@ def select_new_rows(rows: DataFrame, existing: DataFrame) -> DataFrame:
 
 def plan_rows(new_rows: DataFrame, existing: DataFrame, source: Source, run_id: str) -> DataFrame:
     """As linhas que entram na Silver: os registros novos e os que mudaram de classificação."""
-    business = [column.name for column in source.columns]
+    business = [name for name, _ in source.business_columns]
     shared = [
         "source_record_id",
         "business_key",
