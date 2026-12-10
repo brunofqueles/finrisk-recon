@@ -53,3 +53,14 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+
+        - task_key: ingest_s2_s3
+          depends_on:
+            - task_key: generate_debit
+          notebook_task:
+            notebook_path: ../notebooks/run_task.py
+            base_parameters:
+              task_name: ingest_s2_s3
+              catalog: ${var.catalog}
+              code_path: ${workspace.file_path}/src
+              reference_date: "{{job.parameters.reference_date}}"

@@ -1,4 +1,4 @@
-"""DDL idempotente da Bronze e da Silver do S4 (RECON-36).
+"""DDL idempotente da Bronze e da Silver do S4 e do S2 e S3 (RECON-36 e RECON-37).
 
 Tudo usa `IF NOT EXISTS` ou `CREATE OR REPLACE VIEW`, então rodar de novo não muda nada. Como
 em `init_landing`, uma mudança de colunas de uma tabela já criada não é aplicada por aqui.
@@ -10,7 +10,13 @@ Databricks. O modelo de dados não diz se `effective_to` é inclusivo ou exclusi
 `effective_from` da vigência seguinte, ou seja, o fim exclusivo.
 """
 
-from recon.pipeline.sources import BRONZE_COLUMNS, CONTRACTS, S4_SOURCES, Source
+from recon.pipeline.sources import (
+    BRONZE_COLUMNS,
+    CONTRACTS,
+    S2_S3_SOURCES,
+    S4_SOURCES,
+    Source,
+)
 
 
 def _one_line(sql: str) -> str:
@@ -55,28 +61,34 @@ def effective_query(source: str) -> str:
     )
 
 
-def build_statements(catalog: str) -> list[str]:
-    """Devolve o DDL na ordem de execução: schemas, tabelas e, por último, as views."""
+def _statements(catalog: str, sources: tuple[Source, ...]) -> list[str]:
+    """Schemas, tabelas da Bronze e da Silver e views `_current` das fontes dadas, nessa ordem."""
     current_views = [
         f"CREATE OR REPLACE VIEW {catalog}.{current_view_name(source)} AS "
         f"{current_query(f'{catalog}.{source.silver_table}')}"
-        for source in S4_SOURCES
+        for source in sources
     ]
+    return [
+        f"CREATE SCHEMA IF NOT EXISTS {catalog}.bronze",
+        f"CREATE SCHEMA IF NOT EXISTS {catalog}.silver",
+        *(_create_table(f"{catalog}.{source.bronze_table}", BRONZE_COLUMNS) for source in sources),
+        *(
+            _create_table(f"{catalog}.{source.silver_table}", source.silver_columns)
+            for source in sources
+        ),
+        *current_views,
+    ]
+
+
+def build_statements(catalog: str) -> list[str]:
+    """DDL do S4 na ordem de execução: schemas, tabelas e, por último, as views."""
     effective_view = (
         f"CREATE OR REPLACE VIEW {catalog}.silver.s4_contracts_effective AS "
         f"{effective_query(f'{catalog}.{current_view_name(CONTRACTS)}')}"
     )
-    return [
-        f"CREATE SCHEMA IF NOT EXISTS {catalog}.bronze",
-        f"CREATE SCHEMA IF NOT EXISTS {catalog}.silver",
-        *(
-            _create_table(f"{catalog}.{source.bronze_table}", BRONZE_COLUMNS)
-            for source in S4_SOURCES
-        ),
-        *(
-            _create_table(f"{catalog}.{source.silver_table}", source.silver_columns)
-            for source in S4_SOURCES
-        ),
-        *current_views,
-        effective_view,
-    ]
+    return [*_statements(catalog, S4_SOURCES), effective_view]
+
+
+def build_settlement_statements(catalog: str) -> list[str]:
+    """DDL do S2 e do S3 na ordem de execução: schemas, tabelas e, por último, as views."""
+    return _statements(catalog, S2_S3_SOURCES)
