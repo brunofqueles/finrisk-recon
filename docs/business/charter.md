@@ -238,7 +238,7 @@ Os registros ficam em `docs/validation/`.
 | D-02 | Estrutura do Confluence | **Decidido:** espaço `FINRISK` criado, com uma seção por plataforma |
 | D-03 | Separação de ambientes | **Decidido (ADR-0001):** um catálogo por ambiente (dev, qa e prod) no mesmo workspace, após a V-01 e a V-02. Ver `docs/architecture/adr/0001-ambientes-catalogo-por-ambiente.md` |
 | D-04 | Idioma | **Decidido:** documentação em português do Brasil; código e identificadores em inglês. Registrado em `CONTRIBUTING.md` (RECON-20) |
-| D-05 | Visibilidade do repositório | Privado por ora. Decidir a abertura quando o README estiver apresentável. Em 04/12/2026: nada fica público antes da história de preparação (RECON-74, Sprint 5): varredura completa do histórico, decisão sobre o e-mail dos autores dos commits, licença e README público |
+| D-05 | Visibilidade do repositório | Privado por ora. Decidir a abertura quando o README estiver apresentável. Em 04/12/2026: nada fica público antes da história de preparação (RECON-74, que em 14/12/2026 passou da Sprint 5 para a Sprint 7): varredura completa do histórico, decisão sobre o e-mail dos autores dos commits, licença e README público |
 | D-06 | Organização dos repositórios | **Decidido:** um repositório por plataforma; este é `finrisk-recon` |
 | D-07 | Prazo do MVP | **Revisto pela D-10:** 11/12/2026 é a data-base original. O re-baseline do R1 é 15/01/2027, registrado em 23/11/2026, com risco declarado até 01/02/2027. O ponto de controle de 30/11 foi encerrado. Em 14/12/2026, pela D-10, o R1 passou para 29/01/2027, ainda dentro do risco declarado |
 | D-08 | Cadência de sprints | **Decidido:** sprints semanais, de segunda a sexta |
