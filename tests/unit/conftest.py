@@ -23,6 +23,9 @@ def spark(tmp_path_factory):
             .config("spark.ui.enabled", "false")
             .config("spark.driver.bindAddress", "127.0.0.1")
             .config("spark.sql.shuffle.partitions", "2")
+            # Sem log de transações (o Parquet dos testes), a sessão principal não enxergaria o que
+            # o stream gravou na sessão dele: sem cache de relação cada consulta lista os arquivos.
+            .config("spark.sql.filesourceTableRelationCacheSize", "0")
             .config("spark.sql.warehouse.dir", str(tmp_path_factory.mktemp("warehouse")))
             .getOrCreate()
         )

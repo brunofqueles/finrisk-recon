@@ -120,10 +120,9 @@ def ingest_stream(
 
     `Trigger.AvailableNow` processa o que há e para. O total vem da própria tabela (linhas com o
     `run_id` desta execução): no Spark Connect o `foreachBatch` pode rodar fora do processo que
-    chama esta função, e então um contador em memória não chegaria até aqui. O `refreshTable`
-    faz esta sessão enxergar o que o stream gravou na sessão dele: com Delta não muda nada, mas
-    numa tabela sem log de transações (o Parquet dos testes locais) a lista de arquivos em cache
-    ficaria velha.
+    chama esta função, e então um contador em memória não chegaria até aqui. Não há `refreshTable`
+    aqui: o serverless não aceita esse comando, e com Delta a leitura seguinte já enxerga o que o
+    stream gravou.
     """
     _ship_code_with_the_callback()
     query = (
@@ -134,5 +133,4 @@ def ingest_stream(
         .start()
     )
     query.awaitTermination()
-    spark.catalog.refreshTable(target)
     return spark.table(target).filter(F.col("ingest_run_id") == run_id).count()
