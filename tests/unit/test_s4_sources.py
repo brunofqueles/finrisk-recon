@@ -10,6 +10,7 @@ from recon.pipeline.sources import (
     CALENDAR,
     CONTRACTS,
     MERCHANTS,
+    S1_SOURCES,
     S2_S3_SOURCES,
     S4_SOURCES,
     SILVER_CONTROL_COLUMNS,
@@ -91,7 +92,7 @@ def test_source_rejects_a_column_in_both_grain_and_content():
 
 
 def test_every_non_text_type_has_a_format_to_check():
-    sources = (*S4_SOURCES, *S2_S3_SOURCES)
+    sources = (*S4_SOURCES, *S2_S3_SOURCES, *S1_SOURCES)
     types = {column.sql_type for source in sources for column in source.columns}
 
     assert types - {"STRING"} == set(TYPE_FORMATS)

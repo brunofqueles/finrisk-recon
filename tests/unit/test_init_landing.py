@@ -20,13 +20,23 @@ def test_every_statement_is_idempotent():
 def test_creates_one_volume_per_source():
     statements = init_landing.build_statements("recon_dev")
 
-    volumes = [s for s in statements if s.startswith("CREATE VOLUME")]
+    volumes = [s for s in statements if s.startswith("CREATE VOLUME") and ".landing." in s]
     assert volumes == [
         "CREATE VOLUME IF NOT EXISTS recon_dev.landing.s1_gateway",
         "CREATE VOLUME IF NOT EXISTS recon_dev.landing.s2_liquidacao",
         "CREATE VOLUME IF NOT EXISTS recon_dev.landing.s3_extrato",
         "CREATE VOLUME IF NOT EXISTS recon_dev.landing.s4_cadastros",
     ]
+
+
+def test_creates_the_volume_of_the_streaming_checkpoints_after_its_schema():
+    statements = init_landing.build_statements("recon_dev")
+
+    schema = "CREATE SCHEMA IF NOT EXISTS recon_dev.ops"
+    volume = "CREATE VOLUME IF NOT EXISTS recon_dev.ops.checkpoints"
+    assert statements.count(schema) == 1
+    assert statements.count(volume) == 1
+    assert statements.index(schema) < statements.index(volume)
 
 
 def test_schema_comes_before_what_lives_in_it():

@@ -1,4 +1,4 @@
-"""DDL idempotente da Bronze e da Silver do S4 e do S2 e S3 (RECON-36 e RECON-37).
+"""DDL idempotente da Bronze e da Silver do S4, do S2, do S3 e do S1 (RECON-36, 37 e 38).
 
 Tudo usa `IF NOT EXISTS` ou `CREATE OR REPLACE VIEW`, então rodar de novo não muda nada. Como
 em `init_landing`, uma mudança de colunas de uma tabela já criada não é aplicada por aqui.
@@ -13,6 +13,7 @@ Databricks. O modelo de dados não diz se `effective_to` é inclusivo ou exclusi
 from recon.pipeline.sources import (
     BRONZE_COLUMNS,
     CONTRACTS,
+    S1_SOURCES,
     S2_S3_SOURCES,
     S4_SOURCES,
     Source,
@@ -92,3 +93,11 @@ def build_statements(catalog: str) -> list[str]:
 def build_settlement_statements(catalog: str) -> list[str]:
     """DDL do S2 e do S3 na ordem de execução: schemas, tabelas e, por último, as views."""
     return _statements(catalog, S2_S3_SOURCES)
+
+
+def build_gateway_statements(catalog: str) -> list[str]:
+    """DDL do S1 na ordem de execução: schemas, tabelas e, por último, a view `_current`.
+
+    O Volume de checkpoints do streaming da Bronze é criado pela `init_landing`.
+    """
+    return _statements(catalog, S1_SOURCES)

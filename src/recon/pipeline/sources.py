@@ -1,13 +1,15 @@
-"""Contrato mínimo das fontes que a Bronze e a Silver compartilham (RECON-36 e RECON-37).
+"""Contrato mínimo das fontes que a Bronze e a Silver compartilham (RECON-36, 37 e 38).
 
-Cada fonte de arquivos CSV tem colunas, grão e conteúdo (modelo de dados, seções 4 e 5.2): as
-entidades do S4 (um arquivo por entidade) e o detalhe do S2 e do S3 (um arquivo por dia, com
-cabeçalho `H`, registros e rodapé `T`). Os contratos de dados (G1, RECON-53) vão formalizar o
-layout; até lá, este módulo é a única definição usada pelo DDL e pela ingestão. Não importa
-pyspark: o DDL e os testes de forma rodam em qualquer máquina.
+Cada fonte de arquivos tem colunas, grão e conteúdo (modelo de dados, seções 4 e 5.2): as
+entidades do S4 (um arquivo CSV por entidade), o detalhe do S2 e do S3 (um arquivo CSV por dia,
+com cabeçalho `H`, registros e rodapé `T`) e os eventos do S1 (arquivos JSON Lines, 24 por dia,
+sem cabeçalho nem rodapé). Os contratos de dados (G1, RECON-53) vão formalizar o layout; até
+lá, este módulo é a única definição usada pelo DDL e pela ingestão. Não importa pyspark: o DDL e
+os testes de forma rodam em qualquer máquina.
 
-O layout é o dos notebooks `notebooks/silver/s4_silver.ipynb` e `s2_s3_silver.ipynb`, onde foi
-validado no Databricks; os tipos aqui estão em maiúsculas por serem usados no DDL.
+O layout é o dos notebooks `notebooks/silver/s4_silver.ipynb`, `s2_s3_silver.ipynb` e
+`s1_silver.ipynb`, onde foi validado no Databricks; os tipos aqui estão em maiúsculas por
+serem usados no DDL.
 """
 
 from dataclasses import dataclass
@@ -55,6 +57,7 @@ TYPE_FORMATS = {
     "DECIMAL(9,6)": r"^\d+(\.\d{1,6})?$",
     "DECIMAL(18,2)": r"^-?\d+(\.\d{1,2})?$",
     "DATE": r"^\d{4}-\d{2}-\d{2}$",
+    "TIMESTAMP": r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$",
     "BOOLEAN": r"^(true|false)$",
 }
 
@@ -82,10 +85,11 @@ class NetCheck:
 
 @dataclass(frozen=True)
 class Source:
-    """Uma fonte de arquivos CSV: uma entidade do S4 ou o detalhe do S2 ou do S3.
+    """Uma fonte de arquivos: uma entidade do S4, o detalhe do S2 ou do S3, ou os eventos do S1.
 
     `entity` e `code` formam o nome das tabelas (`<code>_<entity>`). No S4 o arquivo tem o nome da
-    tabela; no S2 e no S3, `file_stem` dá o prefixo do arquivo (`s2_AAAAMMDD_NNNNNN.csv`).
+    tabela; no S2, no S3 e no S1, `file_stem` dá o prefixo do arquivo
+    (`s2_AAAAMMDD_NNNNNN.csv`, `s1_AAAAMMDD_NNNNNN.json`).
 
     Os campos depois de `volume` só o S2 e o S3 usam:
     - `record_types`: tipos de registro de detalhe (primeiro campo da linha, coluna
@@ -96,6 +100,12 @@ class Source:
     - `origin_fallback`: coluna usada no grão (`PAYMENT:<valor>`) quando não há transação de
       origem, e então a `transaction_key` é nula.
     - `net_check`: a regra RN-10.
+
+    Os dois últimos campos são do S1:
+    - `file_format`: `csv` (padrão) ou `json`; é também a extensão dos arquivos. No `json` cada
+      linha é um objeto com os campos de `columns` e não há cabeçalho, rodapé nem tipo de registro.
+    - `bronze_name`: nome da tabela da Bronze quando difere de `<code>_<entity>` (o modelo chama a
+      Bronze do S1 de `s1_gateway_events` e a Silver de `s1_events`).
     """
 
     entity: str
@@ -110,8 +120,12 @@ class Source:
     transaction_key_from: tuple[str, ...] = ()
     origin_fallback: str = ""
     net_check: NetCheck | None = None
+    file_format: str = "csv"
+    bronze_name: str = ""
 
     def __post_init__(self):
+        if self.file_format not in ("csv", "json"):
+            raise ValueError(f"{self.entity}: file_format deve ser csv ou json")
         names = {column.name for column in self.columns}
         derived = {"transaction_key", "origin_key"} if self.transaction_key_from else set()
         for group_name, group in (("grain", self.grain), ("content", self.content)):
@@ -129,8 +143,10 @@ class Source:
                 raise ValueError(f"{self.entity}: {group_name} com colunas inexistentes: {unknown}")
         if self.record_types and self.columns[0].name != "record_type":
             raise ValueError(f"{self.entity}: com record_types, o primeiro campo é record_type")
-        if self.transaction_key_from and self.origin_fallback not in names:
+        if self.origin_fallback and self.origin_fallback not in names:
             raise ValueError(f"{self.entity}: origin_fallback precisa ser uma coluna da fonte")
+        if "origin_key" in self.grain and not self.origin_fallback:
+            raise ValueError(f"{self.entity}: origin_key no grão exige origin_fallback")
 
     @property
     def file_prefix(self) -> str:
@@ -142,11 +158,21 @@ class Source:
 
     @property
     def bronze_table(self) -> str:
-        return f"bronze.{self.table_name}"
+        return f"bronze.{self.bronze_name or self.table_name}"
 
     @property
     def silver_table(self) -> str:
         return f"silver.{self.table_name}"
+
+    @property
+    def checkpoint_name(self) -> str:
+        """Nome da pasta de checkpoint da Bronze em streaming (hoje só o S1)."""
+        return f"{self.code}_bronze"
+
+    @property
+    def timestamp_columns(self) -> tuple[str, ...]:
+        """Colunas de data e hora: entram nos hashes como segundos UTC, não como texto."""
+        return tuple(c.name for c in self.columns if c.sql_type == "TIMESTAMP")
 
     @property
     def header(self) -> str:
@@ -288,7 +314,42 @@ S3_BANK_ENTRIES = Source(
 
 S2_S3_SOURCES = (S2_SETTLEMENT_LINES, S3_BANK_ENTRIES)
 
+# S1: eventos do gateway, uma linha JSON por evento (modelo de dados, seção 5.2). O `event_id` é
+# identificador técnico: fica na Silver, mas fora do grão e do conteúdo. Todos os campos são
+# obrigatórios. A Bronze tem o nome do gateway e a Silver o do evento, como no modelo.
+S1_GATEWAY_EVENTS = Source(
+    entity="events",
+    code="s1",
+    volume="s1_gateway",
+    file_stem="s1",
+    file_format="json",
+    bronze_name="s1_gateway_events",
+    columns=(
+        Column("event_id", "STRING"),
+        Column("merchant_id", "STRING"),
+        Column("nsu", "STRING"),
+        Column("authorization_code", "STRING"),
+        Column("event_type", "STRING", domain=("AUTHORIZED", "CAPTURED", "CANCELLED", "REFUNDED")),
+        Column("event_seq", "INT"),
+        Column("event_time", "TIMESTAMP"),
+        Column("amount", "DECIMAL(18,2)"),
+        Column("product", "STRING", domain=("DEBIT", "CREDIT_CASH", "CREDIT_INSTALLMENT")),
+        Column("brand", "STRING"),
+        Column("installments", "INT"),
+    ),
+    grain=("transaction_key", "event_type", "event_seq"),
+    content=("amount", "event_time", "product", "brand", "installments"),
+    transaction_key_from=("merchant_id", "nsu", "authorization_code"),
+)
+
+S1_SOURCES = (S1_GATEWAY_EVENTS,)
+
 
 def volume_path(catalog: str, volume: str) -> str:
     """Caminho do Volume de uma fonte no catálogo (criado pela `init_landing`)."""
     return f"/Volumes/{catalog}/landing/{volume}"
+
+
+def checkpoint_path(catalog: str, name: str) -> str:
+    """Pasta de checkpoint de uma ingestão em streaming, no Volume `ops.checkpoints`."""
+    return f"/Volumes/{catalog}/ops/checkpoints/{name}"

@@ -1,11 +1,13 @@
-"""Silver do S4, do S2 e do S3: tipos, validação e versões que só acrescentam (RECON-36 e 37).
+"""Silver do S4, do S2, do S3 e do S1: tipos, validação e versões que só acrescentam.
+
+(RECON-36, 37 e 38.)
 
 A Silver interpreta a linha crua da Bronze, converte os tipos e classifica cada registro dentro
 do seu grão (modelo de dados, seção 5.1 e decisão 1.2). Nada é atualizado no lugar (RN-09): se a
 classificação de um registro muda, entra uma linha nova com `record_rev` maior.
 
-A lógica é a dos notebooks `notebooks/silver/s4_silver.ipynb` e `s2_s3_silver.ipynb`, validados
-no Databricks.
+A lógica é a dos notebooks `notebooks/silver/s4_silver.ipynb`, `s2_s3_silver.ipynb` e
+`s1_silver.ipynb`, validados no Databricks.
 
 Limites desta versão:
 - Linha ou arquivo inválido interrompe a tarefa com `ValueError`. A quarentena (RN-10) é da C2
@@ -15,7 +17,9 @@ Limites desta versão:
   `resend_flag` do S2 é lido, mas não muda a classificação (RECON-73). `ARQUIVO_REPETIDO` e
   `REENTREGA` dependem da `silver.file_registry` e ficam para a C1.
 - No S2 e no S3 o cabeçalho (`H`) e o rodapé (`T`) ficam só na Bronze: a `silver.file_registry`,
-  que os usaria, não faz parte da RECON-37.
+  que os usaria, não faz parte da RECON-37. O S1 não tem cabeçalho nem rodapé.
+- No S1 toda duplicata de conteúdo igual sai como `REPETICAO`, mesmo quando repete o `event_id`
+  (o modelo chamaria de `REENTREGA`): a distinção é da RECON-49.
 - Na ordem de entrega (decisão 1.4) duas linhas de conteúdos diferentes do mesmo arquivo e do
   mesmo grão empatam, porque a Bronze não guarda a posição da linha no arquivo. O desempate é o
   `source_record_id`: estável, mas arbitrário.
@@ -50,8 +54,12 @@ def split_fields(lines: DataFrame, source: Source) -> DataFrame:
     """Separa a linha crua em campos de texto, sem as linhas que não são registros.
 
     No S4 a linha descartada é a de nomes de colunas; no S2 e no S3, as de cabeçalho (`H`) e de
-    rodapé (`T`). Qualquer outra linha segue adiante e é conferida na validação.
+    rodapé (`T`). No S1 (JSON) toda linha é um registro e cada campo vem do objeto. Qualquer outra
+    linha segue adiante e é conferida na validação: um texto que não é JSON, por exemplo, deixa
+    todos os campos nulos e cai em `ausente (obrigatório)`.
     """
+    if source.file_format == "json":
+        return _open_json(lines, source)
     parts = F.split("raw_line", SEPARATOR, -1)
     texts = []
     for position, column in enumerate(source.columns, start=1):
@@ -73,14 +81,25 @@ def split_fields(lines: DataFrame, source: Source) -> DataFrame:
     )
 
 
+def _open_json(lines: DataFrame, source: Source) -> DataFrame:
+    """Cada campo do objeto JSON como texto; ausente, vazio ou `null` viram nulo."""
+    texts = []
+    for column in source.columns:
+        field = F.get_json_object("raw_line", f"$.{column.name}")
+        texts.append(F.nullif(F.trim(field), F.lit("")).alias(column.name))
+    return lines.select("source_record_id", "source_file", "occurrence_no", "raw_line", *texts)
+
+
 def convert_types(fields: DataFrame, source: Source) -> DataFrame:
     """Converte os campos para os tipos e lista, por linha, o que está errado (`problems`)."""
-    count_message = F.concat(
-        F.lit("número de campos = "),
-        F.col("field_count").cast("string"),
-        F.lit(f", esperado {len(source.columns)}"),
-    )
-    problems = [F.when(F.col("field_count") != len(source.columns), count_message)]
+    problems = []
+    if source.file_format == "csv":
+        count_message = F.concat(
+            F.lit("número de campos = "),
+            F.col("field_count").cast("string"),
+            F.lit(f", esperado {len(source.columns)}"),
+        )
+        problems.append(F.when(F.col("field_count") != len(source.columns), count_message))
     typed = []
     for column in source.columns:
         text = F.col(column.name)
@@ -119,7 +138,8 @@ def convert_types(fields: DataFrame, source: Source) -> DataFrame:
 def add_file_info(typed: DataFrame, source: Source) -> DataFrame:
     """Lê a data de referência e a sequência do nome do arquivo (último trecho do caminho)."""
     file_name = F.element_at(F.split("source_file", "/"), -1)
-    pattern = rf"^{source.file_prefix}_(\d{{4}})(\d{{2}})(\d{{2}})_(\d{{6}})\.csv$"
+    extension = source.file_format
+    pattern = rf"^{source.file_prefix}_(\d{{4}})(\d{{2}})(\d{{2}})_(\d{{6}})\.{extension}$"
 
     def name_part(group: int):
         return F.regexp_extract(file_name, pattern, group)
@@ -129,7 +149,7 @@ def add_file_info(typed: DataFrame, source: Source) -> DataFrame:
     wrong_name = reference_date.isNull() | file_sequence.isNull()
     name_problem = F.when(
         wrong_name,
-        F.lit(f"nome de arquivo fora do padrão {source.file_prefix}_AAAAMMDD_NNNNNN.csv"),
+        F.lit(f"nome de arquivo fora do padrão {source.file_prefix}_AAAAMMDD_NNNNNN.{extension}"),
     )
     return (
         typed.withColumn("reference_date", reference_date)
@@ -151,34 +171,48 @@ def validate_rows(typed: DataFrame, source: Source, examples: int = 5) -> DataFr
     return typed.drop("problems")
 
 
-def hash_columns(names) -> Column:
-    """sha2 dos valores unidos por `|`, com nulo como texto vazio (modelo de dados, seção 3)."""
-    values = [F.coalesce(F.col(name).cast("string"), F.lit("")) for name in names]
+def hash_columns(names, timestamps=()) -> Column:
+    """sha2 dos valores unidos por `|`, com nulo como texto vazio (modelo de dados, seção 3).
+
+    As colunas em `timestamps` entram como segundos UTC desde 1970, não como texto, porque o texto
+    de um timestamp depende do fuso da sessão do Spark e o hash não pode depender dele.
+    """
+    values = []
+    for name in names:
+        value = F.col(name)
+        if name in timestamps:
+            value = value.cast("long")
+        values.append(F.coalesce(value.cast("string"), F.lit("")))
     return F.sha2(F.concat_ws("|", *values), 256)
 
 
 def add_transaction_key(rows: DataFrame, source: Source) -> DataFrame:
-    """Deriva a `transaction_key` (RN-01) e a chave de origem do grão (S2).
+    """Deriva a `transaction_key` (RN-01) e, se a fonte tem `origin_fallback`, a chave de origem.
 
-    Um ajuste sem transação de origem não tem `transaction_key`: o grão usa `PAYMENT:` mais o
-    pagamento (modelo de dados, seção 5.2).
+    Um ajuste do S2 sem transação de origem não tem `transaction_key`: o grão usa `PAYMENT:` mais
+    o pagamento (modelo de dados, seção 5.2). No S1 os componentes são obrigatórios, então a
+    chave sempre existe e não há chave de origem.
     """
     has_transaction = F.lit(True)
     for name in source.transaction_key_from:
         has_transaction = has_transaction & F.col(name).isNotNull()
-    fallback = F.concat(F.lit("PAYMENT:"), F.col(source.origin_fallback))
-    return rows.withColumn(
+    keyed = rows.withColumn(
         "transaction_key", F.when(has_transaction, hash_columns(source.transaction_key_from))
-    ).withColumn("origin_key", F.coalesce("transaction_key", fallback))
+    )
+    if not source.origin_fallback:
+        return keyed
+    fallback = F.concat(F.lit("PAYMENT:"), F.col(source.origin_fallback))
+    return keyed.withColumn("origin_key", F.coalesce("transaction_key", fallback))
 
 
 def add_hashes(rows: DataFrame, source: Source) -> DataFrame:
     """Calcula a chave do registro (grão) e o hash do conteúdo."""
     if source.transaction_key_from:
         rows = add_transaction_key(rows, source)
+    timestamps = source.timestamp_columns
     return (
-        rows.withColumn("business_key", hash_columns(source.grain))
-        .withColumn("content_hash", hash_columns(source.content))
+        rows.withColumn("business_key", hash_columns(source.grain, timestamps))
+        .withColumn("content_hash", hash_columns(source.content, timestamps))
         .drop("origin_key")
     )
 
