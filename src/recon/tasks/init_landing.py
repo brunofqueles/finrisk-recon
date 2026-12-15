@@ -1,6 +1,7 @@
-"""DDL idempotente do `landing` e do `ground_truth` (RECON-35).
+"""DDL idempotente do `landing`, do `ops` e do `ground_truth` (RECON-35 e RECON-38).
 
-Cria o schema `landing` com um Volume por fonte e o schema `ground_truth` com a tabela
+Cria o schema `landing` com um Volume por fonte, o schema `ops` com o Volume `checkpoints`
+(checkpoints dos streamings da Bronze, ADR-0005) e o schema `ground_truth` com a tabela
 `injected_failures` vazia (modelo de dados, seção 7.2). Roda quantas vezes for preciso: tudo
 usa `IF NOT EXISTS`, então uma segunda execução não muda nada. Isso também significa que
 uma mudança de colunas de `injected_failures` não é aplicada por aqui.
@@ -35,6 +36,8 @@ def build_statements(catalog: str) -> list[str]:
     return [
         f"CREATE SCHEMA IF NOT EXISTS {catalog}.landing",
         *(f"CREATE VOLUME IF NOT EXISTS {catalog}.landing.{volume}" for volume in SOURCE_VOLUMES),
+        f"CREATE SCHEMA IF NOT EXISTS {catalog}.ops",
+        f"CREATE VOLUME IF NOT EXISTS {catalog}.ops.checkpoints",
         f"CREATE SCHEMA IF NOT EXISTS {catalog}.ground_truth",
         f"CREATE TABLE IF NOT EXISTS {catalog}.ground_truth.injected_failures ({columns})",
     ]
