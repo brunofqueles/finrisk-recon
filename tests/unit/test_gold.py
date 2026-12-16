@@ -7,7 +7,6 @@ CI usa Spark local com Parquet): a prova dele é no Databricks, e `merge_into` s
 fiação, com um `DeltaTable` de mentira.
 """
 
-import hashlib
 import random
 import sys
 import types
@@ -29,6 +28,7 @@ from gold_support import (  # noqa: E402
     calendar_rows,
     contract,
     event,
+    generator_rows,
     key_of,
     payment_of,
     s2_line,
@@ -41,9 +41,7 @@ from recon.generator.business_calendar import (  # noqa: E402
     BUSINESS,
     settlement_date,
 )
-from recon.generator.merchants import make_contracts, make_merchants  # noqa: E402
-from recon.generator.settlement import build_credits, build_items, fee_amount  # noqa: E402
-from recon.generator.transactions import make_transactions  # noqa: E402
+from recon.generator.settlement import fee_amount  # noqa: E402
 from recon.pipeline import gold  # noqa: E402
 from recon.pipeline import gold_model as model  # noqa: E402
 
@@ -600,46 +598,15 @@ def test_data_after_the_reference_date_is_not_read(spark):
 # --- contra o gerador ----------------------------------------------------------------------
 
 
-def generator_inputs(spark, capture_days, payment_days, seed=11, merchants=6, per_day=150):
+def generator_inputs(spark, capture_days, payment_days, **settings):
     """Silver montada com o gerador: S1 das capturas, S2 e S3 das datas de pagamento."""
-    first_day = capture_days[0]
-    merchant_list = make_merchants(seed, merchants, first_day - timedelta(days=60))
-    contracts = make_contracts(seed, merchant_list)
-    events = []
-    for day in capture_days:
-        for tx in make_transactions(seed, day, merchant_list, per_day):
-            key = hashlib.sha256(
-                f"{tx.merchant_id}|{tx.nsu}|{tx.authorization_code}".encode()
-            ).hexdigest()
-            events.append(
-                (key, tx.merchant_id, "CAPTURED", 1, tx.captured_at, tx.amount, "DEBIT", tx.brand, 1, day)
-            )  # fmt: skip
-    s2, s3 = [], []
-    for day in payment_days:
-        items = build_items(seed, day, first_day, per_day, merchant_list, contracts)
-        for item in items:
-            key = hashlib.sha256(
-                f"{item.merchant_id}|{item.nsu}|{item.authorization_code}".encode()
-            ).hexdigest()
-            s2.append(
-                ("I", key, 1, item.payment_id, item.merchant_id, item.gross_amount, item.fee_amount,
-                 item.net_amount, day, "PAID", day)
-            )  # fmt: skip
-        s3.extend(
-            (c.payment_reference, c.amount, c.entry_date, c.entry_date)
-            for c in build_credits(day, items)
-        )
-    contract_rows = [
-        (c.merchant_id, c.product, c.brand, c.installments_from, c.installments_to, c.mdr_rate,
-         c.first_settlement_days, c.day_count, c.effective_from, None)
-        for c in contracts
-    ]  # fmt: skip
+    data = generator_rows(capture_days, payment_days, **settings)
     return gold.Inputs(
-        events=spark.createDataFrame(events, EVENT_SCHEMA),
-        contracts=spark.createDataFrame(contract_rows, CONTRACT_SCHEMA),
+        events=spark.createDataFrame(data["events"], EVENT_SCHEMA),
+        contracts=spark.createDataFrame(data["contracts"], CONTRACT_SCHEMA),
         calendar=spark.createDataFrame(calendar_rows(), CALENDAR_SCHEMA),
-        s2_lines=spark.createDataFrame(s2, S2_SCHEMA),
-        s3_entries=spark.createDataFrame(s3, S3_SCHEMA),
+        s2_lines=spark.createDataFrame(data["s2"], S2_SCHEMA),
+        s3_entries=spark.createDataFrame(data["s3"], S3_SCHEMA),
     )
 
 
@@ -702,7 +669,12 @@ class FakeMerge:
 
     def history(self, limit):
         self.log.append(("history", limit))
-        return types.SimpleNamespace(collect=lambda: [{"operationMetrics": self.metrics}])
+        # Um OPTIMIZE do Databricks depois do MERGE: o último commit não é o nosso.
+        rows = [
+            {"version": 8, "operation": "OPTIMIZE", "operationMetrics": {"numFilesAdded": "1"}},
+            {"version": 7, "operation": "MERGE", "operationMetrics": self.metrics},
+        ]
+        return types.SimpleNamespace(collect=lambda: rows)
 
 
 def install_fake_delta(monkeypatch, metrics):
@@ -722,6 +694,34 @@ def install_fake_delta(monkeypatch, metrics):
     monkeypatch.setitem(sys.modules, "delta", delta)
     monkeypatch.setitem(sys.modules, "delta.tables", tables)
     return log
+
+
+def merge_row(version, inserted, updated):
+    metrics = {"numTargetRowsInserted": str(inserted), "numTargetRowsUpdated": str(updated)}
+    return {"version": version, "operation": "MERGE", "operationMetrics": metrics}
+
+
+def test_latest_merge_metrics_skips_commits_that_are_not_a_merge():
+    rows = [
+        {"version": 4, "operation": "OPTIMIZE", "operationMetrics": {"numFilesAdded": "1"}},
+        merge_row(3, 10000, 10000),
+        {"version": 0, "operation": "CREATE TABLE", "operationMetrics": {}},
+    ]
+
+    assert gold.latest_merge_metrics(rows) == {"inserted": 10000, "updated": 10000}
+
+
+def test_latest_merge_metrics_takes_the_highest_version_whatever_the_row_order():
+    rows = [merge_row(2, 1, 1), merge_row(6, 7, 8), merge_row(5, 2, 2)]
+
+    assert gold.latest_merge_metrics(rows) == {"inserted": 7, "updated": 8}
+
+
+def test_latest_merge_metrics_fails_without_any_merge_instead_of_reporting_zero():
+    rows = [{"version": 0, "operation": "CREATE TABLE", "operationMetrics": {}}]
+
+    with pytest.raises(RuntimeError, match="MERGE"):
+        gold.latest_merge_metrics(rows)
 
 
 def test_merge_into_updates_only_when_the_hash_changed_and_reads_the_metrics(spark, monkeypatch):
@@ -749,6 +749,7 @@ def test_merge_into_updates_only_when_the_hash_changed_and_reads_the_metrics(spa
     assert [entry[0] for entry in log].index("execute") < [entry[0] for entry in log].index(
         "history"
     )
+    assert steps["history"][1] == 20
 
 
 def test_merge_into_without_metrics_reports_zero(spark, monkeypatch):

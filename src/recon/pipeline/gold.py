@@ -84,8 +84,8 @@ def read_inputs(spark: SparkSession, catalog: str, reference_date: date) -> Inpu
 
     O contrato e o calendário não têm filtro: a vigência e a data esperada decidem o que vale.
     Limite: a versão atual é escolhida antes do filtro, então uma correção que chegasse em arquivo
-    posterior à data de referência esconderia o item em vez de mostrar a versão anterior
-    (C7 e C9).
+    posterior à data de referência esconderia o item em vez de mostrar a versão anterior; tratar
+    correção é de uma fatia de cenário.
     """
 
     def silver(name: str) -> DataFrame:
@@ -473,6 +473,22 @@ def assert_unique_keys(frame: DataFrame, keys, name: str) -> None:
         raise ValueError(f"{name}: {repeated} chave(s) com mais de uma linha; o MERGE exige uma")
 
 
+def latest_merge_metrics(history_rows) -> dict[str, int]:
+    """Linhas inseridas e atualizadas pelo `MERGE` mais recente do histórico do Delta.
+
+    O Databricks grava commits próprios (visto: `OPTIMIZE`) entre as nossas execuções, então o
+    último commit nem sempre é o `MERGE`: vale o de maior versão cuja operação é `MERGE`.
+    """
+    merges = [row for row in history_rows if row["operation"] == "MERGE"]
+    if not merges:
+        raise RuntimeError("nenhum commit MERGE entre os últimos commits do histórico da tabela")
+    metrics = max(merges, key=lambda row: row["version"])["operationMetrics"]
+    return {
+        "inserted": int(metrics.get("numTargetRowsInserted", 0)),
+        "updated": int(metrics.get("numTargetRowsUpdated", 0)),
+    }
+
+
 def merge_into(spark: SparkSession, table: str, source: DataFrame, keys) -> dict[str, int]:
     """`MERGE` pela chave: insere o novo e só atualiza a linha cujo `result_hash` mudou.
 
@@ -495,9 +511,4 @@ def merge_into(spark: SparkSession, table: str, source: DataFrame, keys) -> dict
         .whenNotMatchedInsert(values={name: f"s.{name}" for name in source.columns})
         .execute()
     )
-    commit = DeltaTable.forName(spark, table).history(1).collect()[0]
-    metrics = commit["operationMetrics"]
-    return {
-        "inserted": int(metrics.get("numTargetRowsInserted", 0)),
-        "updated": int(metrics.get("numTargetRowsUpdated", 0)),
-    }
+    return latest_merge_metrics(DeltaTable.forName(spark, table).history(20).collect())

@@ -5,10 +5,13 @@ DataFrames. As chaves e os valores seguem o gerador (D+1 útil, MDR de 1%).
 """
 
 import hashlib
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from recon.generator.business_calendar import BUSINESS, calendar_days
+from recon.generator.merchants import make_contracts, make_merchants
+from recon.generator.settlement import build_credits, build_items
+from recon.generator.transactions import make_transactions
 
 EVENT_SCHEMA = (
     "transaction_key string, merchant_id string, event_type string, event_seq int, "
@@ -79,3 +82,46 @@ def silver_tables(events=(), contracts=None, s2=(), s3=()):
         "s2_settlement_lines_current": (S2_SCHEMA, list(s2)),
         "s3_bank_entries_current": (S3_SCHEMA, list(s3)),
     }
+
+
+def generator_rows(capture_days, payment_days, seed=11, merchants=6, per_day=150):
+    """Linhas da Silver montadas com o gerador, sem Spark.
+
+    S1: autorização e captura de cada transação; S2 e S3: o que o gerador liquida em cada data de
+    pagamento; contratos de 1 parcela, D+1 útil. A chave da transação é a mesma nas três fontes.
+    """
+    first_day = capture_days[0]
+    merchant_list = make_merchants(seed, merchants, first_day - timedelta(days=60))
+    contracts = make_contracts(seed, merchant_list)
+
+    def transaction_key(merchant_id, nsu, authorization_code):
+        text = f"{merchant_id}|{nsu}|{authorization_code}"
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    events = []
+    for day in capture_days:
+        for tx in make_transactions(seed, day, merchant_list, per_day):
+            key = transaction_key(tx.merchant_id, tx.nsu, tx.authorization_code)
+            for kind, moment in (("AUTHORIZED", tx.authorized_at), ("CAPTURED", tx.captured_at)):
+                events.append(
+                    (key, tx.merchant_id, kind, 1, moment, tx.amount, "DEBIT", tx.brand, 1, day)
+                )  # fmt: skip
+    s2, s3 = [], []
+    for day in payment_days:
+        items = build_items(seed, day, first_day, per_day, merchant_list, contracts)
+        for item in items:
+            key = transaction_key(item.merchant_id, item.nsu, item.authorization_code)
+            s2.append(
+                ("I", key, 1, item.payment_id, item.merchant_id, item.gross_amount, item.fee_amount,
+                 item.net_amount, day, "PAID", day)
+            )  # fmt: skip
+        s3.extend(
+            (c.payment_reference, c.amount, c.entry_date, c.entry_date)
+            for c in build_credits(day, items)
+        )
+    contract_rows = [
+        (c.merchant_id, c.product, c.brand, c.installments_from, c.installments_to, c.mdr_rate,
+         c.first_settlement_days, c.day_count, c.effective_from, None)
+        for c in contracts
+    ]  # fmt: skip
+    return {"events": events, "contracts": contract_rows, "s2": s2, "s3": s3}
