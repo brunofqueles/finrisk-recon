@@ -75,3 +75,16 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+
+        - task_key: build_gold
+          depends_on:
+            - task_key: ingest_s4
+            - task_key: ingest_s1
+            - task_key: ingest_s2_s3
+          notebook_task:
+            notebook_path: ../notebooks/run_task.py
+            base_parameters:
+              task_name: build_gold
+              catalog: ${var.catalog}
+              code_path: ${workspace.file_path}/src
+              reference_date: "{{job.parameters.reference_date}}"
