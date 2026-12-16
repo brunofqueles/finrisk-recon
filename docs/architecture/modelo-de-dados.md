@@ -504,7 +504,8 @@ Este documento não edita o Charter. A lista abaixo é o insumo da aplicação d
 - **Seção 5 (modelo conceitual):** a conciliação 3 vias tem dois níveis, item (S1 × S2) e pagamento (S2 líquido × S3).
 - **RN-01:** o grão de cada fonte (seção 5.2).
 - **RN-03:** a janela de liquidação vem do contrato (`first_settlement_days`, `installment_interval_days` e `day_count`), com perfil comprimido no DEV.
-- **RN-04:** a tolerância continua por item; a do pagamento é definida na F5.
+- **RN-03 e RN-06, premissas da F5 (16/12/2026):** a captura é 24x7 e a liquidação só existe em dia útil. O "D+1 útil" conta a partir do último dia útil até o dia da captura, então as capturas de sexta, sábado e domingo liquidam na segunda. O dia da captura é o dia UTC do `event_time`, sem horário de corte e sem conversão para o horário de Brasília. O atraso só vale depois de 1 dia útil da data esperada. O texto atual das duas regras no Charter já diz "D+1 útil" e "após D+1 útil da data esperada"; falta nele o fim de semana e o dia UTC.
+- **RN-04:** a tolerância continua por item; a do pagamento é R$ 0,01 sobre a diferença entre a soma dos créditos do S3 e o líquido do S2, decidida na F5 (RECON-39, 16/12/2026).
 - **RN-05:** nova redação, pela tabela da decisão 1.2, e "primeiro" definido pela ordem de entrega (decisão 1.4).
 - **RN-09:** a versão atual é uma view, e a classificação de um registro pode ganhar uma nova revisão quando um arquivo atrasado muda a ordem de entrega.
 - **Seção 7 (status):** `DIVERGENTE_VALOR` e `ATRASADO` ganham o ponto de quebra (`break_point`); `ORFAO_CREDITO` passa a ser só do pagamento; `DUPLICADO` é o status do registro repetido, não do item.
@@ -520,27 +521,26 @@ Este documento não edita o Charter. A lista abaixo é o insumo da aplicação d
 
 ## 10. Premissas, riscos e itens em aberto
 
-**Premissas** (marcadas **[PREMISSA]** no texto): instantes em UTC; convenção de nome de arquivo e formatos da seção 3; um pagamento pertence a um só lojista; domínios pequenos de `payment_status`, `adjustment_type`, `brand` e `product`; `event_time` dentro do conteúdo do S1; `payment_reference` obrigatório no S3. As taxas de falha injetada do Charter (seção 8) continuam sendo premissa: não foram encontradas taxas reais confiáveis.
+**Premissas** (marcadas **[PREMISSA]** no texto): instantes em UTC; convenção de nome de arquivo e formatos da seção 3; um pagamento pertence a um só lojista; domínios pequenos de `payment_status`, `adjustment_type`, `brand` e `product`; `event_time` dentro do conteúdo do S1; `payment_reference` obrigatório no S3; o dia da captura é o dia UTC do `event_time`, sem horário de corte nem horário de Brasília (F5); a tolerância de R$ 0,01 vale também no nível do pagamento (F5). As taxas de falha injetada do Charter (seção 8) continuam sendo premissa: não foram encontradas taxas reais confiáveis.
 
 **Não verificado** (nada deste modelo foi executado no Databricks):
 
 - Que o leitor de arquivos serverless do Free expõe o caminho e a data de modificação do arquivo (`source_record_id` e SLO-01). Quem prova: F2 e F4.
 - Que o `occurrence_no` é estável quando o S1 chega em micro-lotes (supõe-se um arquivo inteiro por micro-lote). Quem prova: F4.
 - A reavaliação dos grupos tocados na Silver, que acrescenta uma nova `record_rev`, e o custo dela. Quem prova: F3, F4, C1 e C9.
-- Os pontos de teste que o ADR-0003 já listava: `MERGE` pela API `DeltaTable` no serverless (F5), `foreachBatch` com `txnAppId` e `txnVersion` (F4), Auto Loader e `COPY INTO` com CSV e o comportamento com checkpoint apagado.
+- Os pontos de teste que o ADR-0003 já listava: `MERGE` pela API `DeltaTable` no serverless (F5; verificado em 16/12/2026, veja `docs/validation/recon-39-gold-minima.md`), `foreachBatch` com `txnAppId` e `txnVersion` (F4), Auto Loader e `COPY INTO` com CSV e o comportamento com checkpoint apagado.
 - O cruzamento da `ops.executions` com `system.lakeflow` para confirmar falhas duras (O1).
 - O volume do histórico de versões da Silver e o custo do anti-join.
 
 **Riscos**
 
-- A Gold relê os itens abertos a cada execução (ADR-0003). No alvo de 100 mil transações por dia, as parcelas futuras abertas crescem com o número de parcelas, e recarregar todas a cada dia não deve escalar: a Gold precisa recarregar só o tocado e o vencido (F5 e C5). O volume não foi medido.
+- A Gold relê os itens abertos a cada execução (ADR-0003). No alvo de 100 mil transações por dia, as parcelas futuras abertas crescem com o número de parcelas, e recarregar todas a cada dia não deve escalar: a Gold precisa recarregar só o tocado e o vencido (F5 e C5). Na F5 o job completo, com 7 tarefas e até 80 mil itens, levou de 1 min 54 s a 7 min 3 s no `dev`; o tempo da Gold sozinha e volumes maiores não foram medidos.
 - O perfil comprimido do DEV muda as proporções entre a janela de liquidação e a de eventos tardios (decisão 1.7).
 - K1 e K2 conservadores podem surpreender quem lê o dashboard: um pagamento com R$ 1 de diferença tira todos os seus itens do conciliado.
 - As estimativas das histórias que dependem deste modelo (RECON-35, 37, 39, 43, 45, 46 e 48) foram feitas antes do S3 agregado e do caminho de correção. A reestimativa é do autor.
 
 **Em aberto**
 
-- Tolerância no nível do pagamento (F5, RECON-39).
 - Denominador do K7 (O2, RECON-59).
 - `gold.duplicate_records` como tabela ou view (C1, RECON-43).
 - K8 para status que mudam só pela passagem do tempo (`ATRASADO`), em que não há evento novo para medir.

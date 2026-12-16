@@ -1,4 +1,4 @@
-"""DDL idempotente da Bronze e da Silver do S4, do S2, do S3 e do S1 (RECON-36, 37 e 38).
+"""DDL idempotente da Bronze e da Silver do S4, do S2, do S3 e do S1 e da Gold (RECON-36 a 39).
 
 Tudo usa `IF NOT EXISTS` ou `CREATE OR REPLACE VIEW`, então rodar de novo não muda nada. Como
 em `init_landing`, uma mudança de colunas de uma tabela já criada não é aplicada por aqui.
@@ -10,6 +10,7 @@ Databricks. O modelo de dados não diz se `effective_to` é inclusivo ou exclusi
 `effective_from` da vigência seguinte, ou seja, o fim exclusivo.
 """
 
+from recon.pipeline.gold_model import ITEM_COLUMNS, ITEM_TABLE, PAYMENT_COLUMNS, PAYMENT_TABLE
 from recon.pipeline.sources import (
     BRONZE_COLUMNS,
     CONTRACTS,
@@ -101,3 +102,16 @@ def build_gateway_statements(catalog: str) -> list[str]:
     O Volume de checkpoints do streaming da Bronze é criado pela `init_landing`.
     """
     return _statements(catalog, S1_SOURCES)
+
+
+def build_gold_statements(catalog: str) -> list[str]:
+    """DDL da Gold na ordem de execução: o schema e as duas tabelas (modelo, seção 6).
+
+    As tabelas são Delta gerenciadas, porque a Gold é gravada por `MERGE` (ADR-0003). As views
+    `_current` da Silver que a Gold lê são criadas pelas tarefas de ingestão.
+    """
+    return [
+        f"CREATE SCHEMA IF NOT EXISTS {catalog}.gold",
+        _create_table(f"{catalog}.gold.{ITEM_TABLE}", ITEM_COLUMNS),
+        _create_table(f"{catalog}.gold.{PAYMENT_TABLE}", PAYMENT_COLUMNS),
+    ]

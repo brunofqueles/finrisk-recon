@@ -23,9 +23,19 @@ O contexto é a **AlfaPay**, uma subadquirente de cartões **fictícia**. Todos 
 - Plataforma de execução: Databricks Free Edition.
 - Gestão: GitHub (código e documentação), Jira (projeto RECON) e Confluence (espaço FINRISK).
 
+## Premissas de negócio
+
+Valem para a Gold mínima (conciliação de itens e pagamentos). Cada uma é uma **[PREMISSA]** do projeto, não um fato verificado no mundo real.
+
+- **Captura 24x7, liquidação em dia útil.** O cartão é capturado a qualquer hora e em qualquer dia (S1). A liquidação, o arquivo da adquirente (S2) e o extrato bancário (S3) só existem em dia útil: uma captura de sexta, sábado ou domingo liquida na segunda-feira, e por isso fica PENDENTE_LIQUIDACAO no fim de semana.
+- **Prazo do débito: D+1 dia útil**, contado a partir do último dia útil até o dia da captura (RN-03 do Charter). O pagamento só passa a ser considerado atrasado depois de mais 1 dia útil sem crédito no extrato (RN-06).
+- **O dia da captura é o dia UTC do `event_time`.** Não há horário de corte nem conversão para o horário de Brasília. Uma captura de quinta às 22h (Brasília) já é sexta em UTC e liquida na segunda, não na sexta. É uma simplificação assumida; a conversão de fuso fica para uma fatia futura.
+- **Tolerância de R$ 0,01**, por item e por pagamento (RN-04).
+- **A data de referência é parâmetro do job**, nunca a data do relógio. As datas rodam em ordem, sem pular dia útil. A execução diária agendada fica no R2 (RECON-81).
+
 ## Status
 
-Em desenvolvimento. Entrega do MVP (R1) prevista para **15/01/2027**, após o re-baseline de 23/11/2026. A data-base original era 11/12/2026.
+Em desenvolvimento. Entrega do MVP (R1) prevista para **29/01/2027**, após o replanejamento de 14/12/2026 (a data-base original era 11/12/2026).
 
 ## Documentação
 
