@@ -63,7 +63,7 @@ Gold:
   - Se um item pode sair do resultado da Gold.
   - Como a Bronze evita ingerir de novo o mesmo arquivo: Auto Loader e `COPY INTO` não foram testados com CSV, e a documentação do Auto Loader não cobre o checkpoint apagado.
   - A concorrência entre duas execuções do mesmo dia.
-  - Se a Silver for alimentada por streaming com `foreachBatch`, a idempotência do lote repetido (`txnAppId` e `txnVersion`) e o suporte no serverless do Free Edition não foram verificados.
+  - A idempotência do lote repetido do `foreachBatch` por `txnAppId` e `txnVersion` não foi verificada, e o código não usa essas opções: o streaming do S1 evita regravar com um anti-join por `source_record_id`. O `foreachBatch` em si roda no serverless do Free Edition (verificado em 15/12/2026, `docs/validation/recon-38-ingestao-do-s1.md`).
 
 ## Evidência
 
