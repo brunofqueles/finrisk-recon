@@ -1,4 +1,4 @@
-"""Fixtures compartilhadas dos testes. Hoje: a sessão Spark local da Bronze e da Silver (RECON-36).
+"""Fixtures compartilhadas dos testes: a sessão Spark local (RECON-36) e a `ops.executions` (RECON-40).
 
 O Spark 4 precisa de Java 17 ou mais. No CI isso é obrigatório: se a sessão não sobe, o teste
 falha. Em uma máquina sem Java compatível o teste é pulado, para não travar quem só mexe nos
@@ -35,3 +35,21 @@ def spark(tmp_path_factory):
         pytest.skip(f"Spark local indisponível ({type(error).__name__}); roda no CI")
     yield session
     session.stop()
+
+
+@pytest.fixture
+def ops_executions(spark):
+    """Schema `ops` do catálogo local com a `executions` vazia, criada pelo DDL da `init_landing`.
+
+    Só a tabela: o Volume `checkpoints` do mesmo DDL não existe no Spark local.
+    """
+    from recon.tasks import init_landing
+
+    statement = next(
+        s for s in init_landing.build_statements("spark_catalog") if ".ops.executions (" in s
+    )
+    spark.sql("DROP SCHEMA IF EXISTS spark_catalog.ops CASCADE")
+    spark.sql("CREATE SCHEMA spark_catalog.ops")
+    spark.sql(statement)
+    yield
+    spark.sql("DROP SCHEMA IF EXISTS spark_catalog.ops CASCADE")

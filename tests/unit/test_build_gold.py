@@ -2,7 +2,8 @@
 
 Usa a Silver gravada no Spark local (tabelas Parquet com o nome das views `_current`). O `MERGE`
 do Delta não roda aqui: `gold.merge_into` é trocado por um registro das chamadas, e o que ele
-faz de verdade é provado no Databricks.
+faz de verdade é provado no Databricks. A tarefa passa pelo runner de verdade, então cada teste
+com Spark também grava na `ops.executions` local (RECON-40).
 """
 
 from datetime import date
@@ -26,6 +27,19 @@ from recon.pipeline import gold_model as model  # noqa: E402
 from recon.runner import run_task  # noqa: E402
 
 CATALOG = "spark_catalog"
+
+
+@pytest.fixture(autouse=True)
+def _executions_table(request):
+    """Cria a `ops.executions` local nos testes que usam Spark (o runner grava nela)."""
+    if "spark" in request.fixturenames:
+        request.getfixturevalue("ops_executions")
+
+
+def recorded(spark):
+    """O que a `ops.executions` tem: (fase, status, tabela), em ordem estável."""
+    rows = spark.table(f"{CATALOG}.ops.executions").collect()
+    return sorted((r["phase"], r["status"] or "", r["target_table"]) for r in rows)
 
 
 @pytest.fixture
@@ -128,7 +142,7 @@ def test_an_unhandled_case_stops_the_task_before_any_merge(spark, silver, merges
     assert merges == []
 
 
-@pytest.mark.parametrize("text", ["", "2026-13-01", "01/12/2026", "hoje"])
+@pytest.mark.parametrize("text", ["2026-13-01", "01/12/2026", "hoje"])
 def test_an_invalid_reference_date_stops_before_touching_spark(text):
     class Untouched:
         def __getattr__(self, name):
@@ -148,3 +162,58 @@ def test_the_reference_date_is_the_parameter_not_the_clock(spark, silver, merges
 
     assert f"Data de referência: {date(2026, 12, 1)}" in first
     assert f"Data de referência: {date(2026, 12, 3)}" in second
+
+
+def test_the_run_is_recorded_as_started_and_finished_for_each_gold_table(spark, silver, merges):
+    silver(**settled())
+
+    run_task(
+        spark,
+        task_name="build_gold",
+        catalog=CATALOG,
+        reference_date="2026-12-02",
+        job_id="11",
+        job_run_id="22",
+    )
+
+    assert recorded(spark) == [
+        ("FINISHED", "SUCCESS", "gold.item_reconciliation"),
+        ("FINISHED", "SUCCESS", "gold.payment_reconciliation"),
+        ("STARTED", "", "gold.item_reconciliation"),
+        ("STARTED", "", "gold.payment_reconciliation"),
+    ]
+    rows = spark.table(f"{CATALOG}.ops.executions").collect()
+    assert {(r["job_id"], r["job_run_id"], r["task_key"]) for r in rows} == {
+        ("11", "22", "build_gold")
+    }
+    assert {r["reference_date"] for r in rows} == {date(2026, 12, 2)}
+
+
+def test_an_unhandled_case_is_recorded_as_failed_with_its_reason(spark, silver, merges):
+    silver(**settled() | {"s3": []})
+
+    with pytest.raises(gold.UnhandledCasesError):
+        run(spark, reference_date="2026-12-04")
+
+    assert [phase_status[:2] for phase_status in recorded(spark)] == [
+        ("FINISHED", "FAILED"),
+        ("FINISHED", "FAILED"),
+        ("STARTED", ""),
+        ("STARTED", ""),
+    ]
+    failed = [r for r in spark.table(f"{CATALOG}.ops.executions").collect() if r["status"]]
+    assert all("nada foi gravado" in r["error_message"] for r in failed)
+
+
+def test_an_empty_reference_date_is_recorded_as_started_then_failed(spark, silver, merges):
+    silver(**settled())
+
+    with pytest.raises(ValueError, match="reference_date inválido"):
+        run(spark, reference_date="")
+
+    assert [phase_status[:2] for phase_status in recorded(spark)] == [
+        ("FINISHED", "FAILED"),
+        ("FINISHED", "FAILED"),
+        ("STARTED", ""),
+        ("STARTED", ""),
+    ]

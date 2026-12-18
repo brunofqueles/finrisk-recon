@@ -12,6 +12,8 @@ dbutils.widgets.text("reference_date", "")
 dbutils.widgets.text("seed", "")
 dbutils.widgets.text("transactions_per_day", "")
 dbutils.widgets.text("history_start", "")
+dbutils.widgets.text("job_id", "")
+dbutils.widgets.text("job_run_id", "")
 
 task_name = dbutils.widgets.get("task_name")
 catalog = dbutils.widgets.get("catalog")
@@ -20,6 +22,8 @@ reference_date = dbutils.widgets.get("reference_date")
 seed = dbutils.widgets.get("seed")
 transactions_per_day = dbutils.widgets.get("transactions_per_day")
 history_start = dbutils.widgets.get("history_start")
+job_id = dbutils.widgets.get("job_id")
+job_run_id = dbutils.widgets.get("job_run_id")
 
 # COMMAND ----------
 
@@ -39,4 +43,6 @@ run_task(
     seed=seed,
     transactions_per_day=transactions_per_day,
     history_start=history_start,
+    job_id=job_id,
+    job_run_id=job_run_id,
 )
