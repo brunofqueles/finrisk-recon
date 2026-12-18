@@ -28,7 +28,7 @@ A AWS, na região us-east-2, é o provedor de referência do modelo de custos. O
 
 - Positivas: a referência vem de dados do próprio workspace (DBU e preço de lista), sem depender de fatura.
 - Negativas ou custos: é um custo de referência, e não o valor cobrado, porque o Free Edition não tem fatura. Como as tabelas cobrem o workspace inteiro, atribuir o consumo ao RECON exige tags nos jobs, e o atraso na publicação do consumo exige telemetria própria por execução.
-- Em aberto: as tags nos jobs e o padrão de tags (V-09, não testado), fora deste ADR; a duração do atraso na publicação do consumo, não registrada.
+- Em aberto: o job já leva as tags `projeto`, `plataforma` e `ambiente` (RECON-40) e o workspace as aceitou, mas não foi provado que elas chegam às tabelas de consumo nem que dá para atribuir o consumo por tag (V-09, fora deste ADR); a duração do atraso na publicação do consumo, não registrada.
 
 ## Evidência
 

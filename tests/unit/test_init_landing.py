@@ -1,4 +1,4 @@
-"""Testes do DDL do `landing` e do `ground_truth`: forma e idempotência do SQL gerado."""
+"""Testes do DDL do `landing`, do `ops` e do `ground_truth`: forma e idempotência do SQL."""
 
 from recon.runner import TaskContext
 from recon.tasks import init_landing
@@ -46,19 +46,46 @@ def test_schema_comes_before_what_lives_in_it():
         return next(i for i, s in enumerate(statements) if s.startswith(prefix))
 
     assert position("CREATE SCHEMA IF NOT EXISTS recon_dev.landing") < position("CREATE VOLUME")
-    assert position("CREATE SCHEMA IF NOT EXISTS recon_dev.ground_truth") < position("CREATE TABLE")
+    assert position("CREATE SCHEMA IF NOT EXISTS recon_dev.ops") < position(
+        "CREATE TABLE IF NOT EXISTS recon_dev.ops.executions"
+    )
+    assert position("CREATE SCHEMA IF NOT EXISTS recon_dev.ground_truth") < position(
+        "CREATE TABLE IF NOT EXISTS recon_dev.ground_truth.injected_failures"
+    )
 
 
 def test_injected_failures_has_the_columns_of_the_data_model():
-    (table,) = [s for s in init_landing.build_statements("recon_dev") if "CREATE TABLE" in s]
+    (table,) = [s for s in init_landing.build_statements("recon_dev") if "injected_failures" in s]
 
-    assert "recon_dev.ground_truth.injected_failures" in table
+    assert "CREATE TABLE IF NOT EXISTS recon_dev.ground_truth.injected_failures" in table
     for column in (
         "failure_id STRING",
         "expected_difference_amount DECIMAL(18,2)",
         "seed BIGINT",
         "reference_date DATE",
         "injected_at TIMESTAMP",
+    ):
+        assert column in table
+
+
+def test_the_executions_table_has_the_columns_of_the_data_model():
+    (table,) = [s for s in init_landing.build_statements("recon_dev") if ".ops.executions" in s]
+
+    assert table.startswith("CREATE TABLE IF NOT EXISTS recon_dev.ops.executions (")
+    for column in (
+        "job_id STRING",
+        "job_run_id STRING",
+        "task_key STRING",
+        "stage STRING",
+        "source STRING",
+        "target_table STRING",
+        "reference_date DATE",
+        "phase STRING",
+        "status STRING",
+        "event_ts TIMESTAMP",
+        "rows_read BIGINT",
+        "table_size_bytes BIGINT",
+        "error_message STRING",
     ):
         assert column in table
 

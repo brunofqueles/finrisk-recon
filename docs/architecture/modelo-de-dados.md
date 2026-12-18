@@ -434,6 +434,10 @@ Pelo ADR-0003, a Gold é gravada por `MERGE` pela chave do item (e do pagamento)
 
 Append-only, com uma linha por (tarefa × tabela de destino × fase) (decisão 1.8). Tarefas que não gravam em tabela (por exemplo, a geração) têm `target_table` nulo.
 
+Na F6 (RECON-40), a `init_landing` cria a tabela e as 5 tarefas de dados gravam (`generate_debit`, `ingest_s4`, `ingest_s1`, `ingest_s2_s3` e `build_gold`); `smoke` e `init_landing` não gravam. O runner grava `STARTED` e `FINISHED` com uma linha por tabela declarada para a tarefa, todas com o mesmo instante: até a O1, o tempo por tabela é o tempo da tarefa. Os contadores e o `table_size_bytes` ficam nulos até a O1, e `source` também é nulo na geração.
+
+O serverless refaz sozinho a tarefa que falha (auto-otimização, ligada por padrão) e a tabela ainda não tem coluna de tentativa: o mesmo (execução, tarefa, tabela, fase) pode aparecer mais de uma vez, e as linhas se distinguem só pela ordem de `event_ts`. A coluna de tentativa entra na O1. Até lá, quem lê a tabela pareia `STARTED` e `FINISHED` por essa ordem dentro da tarefa, e a regra do SLO-04 para uma tentativa que falha seguida de outra que passa na mesma execução ainda não está definida.
+
 | Coluna | Tipo | Descrição |
 |---|---|---|
 | `job_id`, `job_run_id` | string | permitem juntar com `system.billing` e `system.lakeflow` (V-09) |

@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from recon import runner
 from recon.generator import files
 from recon.generator.business_calendar import CALENDAR_END, CALENDAR_START
 from recon.runner import run_task
@@ -158,9 +159,23 @@ def test_format_value_for_each_type():
     assert files.csv_line([1, None, "x"]) == "1;;x"
 
 
-def test_task_is_reachable_through_the_runner():
+def test_task_is_reachable_through_the_runner(monkeypatch):
     class Spark:
         version = "0.0-teste"
+
+    class SilentRecorder:
+        """A tarefa grava na `ops.executions`; aqui só importa que o runner chega nela."""
+
+        def __init__(self, *arguments):
+            pass
+
+        def started(self):
+            pass
+
+        def finished(self, error=None):
+            pass
+
+    monkeypatch.setattr(runner, "ExecutionRecorder", SilentRecorder)
 
     with pytest.raises(ValueError, match="reference_date inválido"):
         run_task(Spark(), task_name="generate_debit", catalog="recon_dev")

@@ -1,10 +1,17 @@
 # Job do RECON. Cada história acrescenta tarefas a ele; todas usam o mesmo notebook de
 # entrada (ADR-0008) e se diferenciam por `task_name`.
 # `reference_date` é parâmetro do job, nunca `current_date()` (ADR-0003, regra comum 1).
+# `job_id` e `job_run_id` chegam à tarefa por valores dinâmicos do job e vão para a
+# `ops.executions` (RECON-40). As tags isolam o consumo do RECON nas tabelas de sistema, que
+# cobrem o workspace inteiro (V-09); são as mesmas dos catálogos.
 resources:
   jobs:
     recon_pipeline:
       name: recon-pipeline-${bundle.target}
+      tags:
+        projeto: finrisk
+        plataforma: recon
+        ambiente: ${bundle.target}
       parameters:
         - name: reference_date
           default: ""
@@ -17,6 +24,8 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"
 
         - task_key: init_landing
           depends_on:
@@ -28,6 +37,8 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"
 
         - task_key: generate_debit
           depends_on:
@@ -39,6 +50,8 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"
               seed: ${var.seed}
               transactions_per_day: ${var.transactions_per_day}
               history_start: ${var.history_start}
@@ -53,6 +66,8 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"
 
         - task_key: ingest_s1
           depends_on:
@@ -64,6 +79,8 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"
 
         - task_key: ingest_s2_s3
           depends_on:
@@ -75,6 +92,8 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"
 
         - task_key: build_gold
           depends_on:
@@ -88,3 +107,5 @@ resources:
               catalog: ${var.catalog}
               code_path: ${workspace.file_path}/src
               reference_date: "{{job.parameters.reference_date}}"
+              job_id: "{{job.id}}"
+              job_run_id: "{{job.run_id}}"

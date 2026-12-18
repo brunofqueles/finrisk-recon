@@ -1,11 +1,14 @@
-"""DDL idempotente do `landing`, do `ops` e do `ground_truth` (RECON-35 e RECON-38).
+"""DDL idempotente do `landing`, do `ops` e do `ground_truth` (RECON-35, RECON-38 e RECON-40).
 
 Cria o schema `landing` com um Volume por fonte, o schema `ops` com o Volume `checkpoints`
-(checkpoints dos streamings da Bronze, ADR-0005) e o schema `ground_truth` com a tabela
-`injected_failures` vazia (modelo de dados, seção 7.2). Roda quantas vezes for preciso: tudo
-usa `IF NOT EXISTS`, então uma segunda execução não muda nada. Isso também significa que
-uma mudança de colunas de `injected_failures` não é aplicada por aqui.
+(checkpoints dos streamings da Bronze, ADR-0005) e a tabela `executions` (modelo de dados, seção
+7.1), e o schema `ground_truth` com a tabela `injected_failures` vazia (seção 7.2). Roda quantas
+vezes for preciso: tudo usa `IF NOT EXISTS`, então uma segunda execução não muda nada. Isso
+também significa que uma mudança de colunas de `injected_failures` ou de `executions` não é
+aplicada por aqui.
 """
+
+from recon.pipeline.executions_model import EXECUTION_COLUMNS, EXECUTIONS_TABLE
 
 SOURCE_VOLUMES = ("s1_gateway", "s2_liquidacao", "s3_extrato", "s4_cadastros")
 
@@ -33,11 +36,13 @@ _INJECTED_FAILURES_COLUMNS = (
 def build_statements(catalog: str) -> list[str]:
     """Devolve o DDL na ordem de execução: cada schema antes do que vive nele."""
     columns = ", ".join(f"{name} {sql_type}" for name, sql_type in _INJECTED_FAILURES_COLUMNS)
+    executions_columns = ", ".join(f"{name} {sql_type}" for name, sql_type in EXECUTION_COLUMNS)
     return [
         f"CREATE SCHEMA IF NOT EXISTS {catalog}.landing",
         *(f"CREATE VOLUME IF NOT EXISTS {catalog}.landing.{volume}" for volume in SOURCE_VOLUMES),
         f"CREATE SCHEMA IF NOT EXISTS {catalog}.ops",
         f"CREATE VOLUME IF NOT EXISTS {catalog}.ops.checkpoints",
+        f"CREATE TABLE IF NOT EXISTS {catalog}.{EXECUTIONS_TABLE} ({executions_columns})",
         f"CREATE SCHEMA IF NOT EXISTS {catalog}.ground_truth",
         f"CREATE TABLE IF NOT EXISTS {catalog}.ground_truth.injected_failures ({columns})",
     ]
