@@ -34,7 +34,7 @@ O S1 é ingerido em micro-lotes incrementais. Um job dispara o streaming com `Tr
 
 - Positivas: a leitura é incremental e não reprocessa o que já foi lido (V-03), funciona na serverless e o job pode ser agendado por cron.
 - Negativas ou custos: o frescor passa a depender da frequência do job, e não é contínuo. O cron por minuto é aceito (V-04), mas o SLO-01 com essa frequência não foi medido: cada execução paga a partida (20 a 50 s num job trivial), e a cota diária de compute, desconhecida, e as 5 tarefas concorrentes compartilhadas limitam a frequência viável. O checkpoint é um estado a mais em cada ambiente e não sobe de ambiente (ADR-0001).
-- Em aberto: a frequência do job do S1 e se ela atende o SLO-01. A idempotência do lote repetido e da reingestão está no "Em aberto" do ADR-0003, incluindo o suporte a `foreachBatch` no serverless do Free Edition. O que acontece se o checkpoint for apagado ou trocado não foi testado.
+- Em aberto: a frequência do job do S1 e se ela atende o SLO-01. A idempotência do lote repetido e da reingestão está no "Em aberto" do ADR-0003. O `foreachBatch` roda no serverless do Free Edition, e o checkpoint apagado foi testado na Bronze do S1: a nova execução não gravou nada, pelo anti-join por `source_record_id` (verificado em 15/12/2026, `docs/validation/recon-38-ingestao-do-s1.md`). O checkpoint trocado não foi testado.
 
 ## Evidência
 

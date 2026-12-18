@@ -2,7 +2,7 @@
 
 Registro da RECON-18 (30/11/2026): tabelas, chaves, colunas e relacionamentos da Bronze, da Silver, da Gold e dos schemas `ops` e `ground_truth`, a partir das fontes S1 a S4 e das regras do Charter (v2.2). Fecha os itens que o [ADR-0002](adr/0002-medallion-bronze-silver-gold.md), o [ADR-0003](adr/0003-idempotencia-silver-gold.md) e o [`arquitetura.md`](arquitetura.md) deixaram para esta história. Um ADR aceito não é editado (ADR-0000), então os ADRs continuam como estão e este documento registra como cada item em aberto foi fechado.
 
-**Situação:** as decisões da seção 1 foram tomadas com o autor, uma por vez, em 30/11/2026. Nada aqui foi executado no Databricks: tabelas, tipos e regras são desenho. O que depende do comportamento do Free Edition está na seção 10 ("Não verificado"). Os itens marcados **[PREMISSA]** são decisões de laboratório, não fatos de mercado (convenção do Charter).
+**Situação:** as decisões da seção 1 foram tomadas com o autor, uma por vez, em 30/11/2026. Parte do desenho já foi executada no `dev` do Databricks, uma história por vez (F1 a F6), e cada registro está em `docs/validation/`. O que depende do comportamento do Free Edition e ainda não foi provado está na seção 10 ("Não verificado"). Os itens marcados **[PREMISSA]** são decisões de laboratório, não fatos de mercado (convenção do Charter).
 
 **Como ler:** a seção 1 traz as decisões e as alternativas descartadas; a seção 2 lista os ajustes feitos ao escrever o modelo, que pedem conferência na revisão do PR; as seções 3 a 8 são o modelo em si; a seção 9 reúne o que muda no Charter (v2.3, RECON-64); a seção 10 traz premissas, riscos e itens em aberto.
 
@@ -527,12 +527,12 @@ Este documento não edita o Charter. A lista abaixo é o insumo da aplicação d
 
 **Premissas** (marcadas **[PREMISSA]** no texto): instantes em UTC; convenção de nome de arquivo e formatos da seção 3; um pagamento pertence a um só lojista; domínios pequenos de `payment_status`, `adjustment_type`, `brand` e `product`; `event_time` dentro do conteúdo do S1; `payment_reference` obrigatório no S3; o dia da captura é o dia UTC do `event_time`, sem horário de corte nem horário de Brasília (F5); a tolerância de R$ 0,01 vale também no nível do pagamento (F5). As taxas de falha injetada do Charter (seção 8) continuam sendo premissa: não foram encontradas taxas reais confiáveis.
 
-**Não verificado** (nada deste modelo foi executado no Databricks):
+**Não verificado** (os itens abaixo foram escritos em 30/11/2026, antes das histórias de ingestão; o que cada história já provou no Databricks está no registro dela, em `docs/validation/`):
 
 - Que o leitor de arquivos serverless do Free expõe o caminho e a data de modificação do arquivo (`source_record_id` e SLO-01). Quem prova: F2 e F4.
 - Que o `occurrence_no` é estável quando o S1 chega em micro-lotes (supõe-se um arquivo inteiro por micro-lote). Quem prova: F4.
 - A reavaliação dos grupos tocados na Silver, que acrescenta uma nova `record_rev`, e o custo dela. Quem prova: F3, F4, C1 e C9.
-- Os pontos de teste que o ADR-0003 já listava: `MERGE` pela API `DeltaTable` no serverless (F5; verificado em 16/12/2026, veja `docs/validation/recon-39-gold-minima.md`), `foreachBatch` com `txnAppId` e `txnVersion` (F4), Auto Loader e `COPY INTO` com CSV e o comportamento com checkpoint apagado.
+- Os pontos de teste que o ADR-0003 já listava: `MERGE` pela API `DeltaTable` no serverless (F5; verificado em 16/12/2026, veja `docs/validation/recon-39-gold-minima.md`), `foreachBatch` no serverless (F4; verificado em 15/12/2026, veja `docs/validation/recon-38-ingestao-do-s1.md`), `foreachBatch` com `txnAppId` e `txnVersion` (não verificado, e o código não os usa), Auto Loader e `COPY INTO` com CSV (não testados, e a Bronze não os usa: lê com `spark.read` e `readStream` em `text`) e o comportamento com checkpoint apagado (testado na Bronze do S1, F4: o anti-join por `source_record_id` evitou regravar).
 - O cruzamento da `ops.executions` com `system.lakeflow` para confirmar falhas duras (O1).
 - O volume do histórico de versões da Silver e o custo do anti-join.
 
