@@ -4,7 +4,7 @@ Registro da RECON-18 (30/11/2026): tabelas, chaves, colunas e relacionamentos da
 
 **Situação:** as decisões da seção 1 foram tomadas com o autor, uma por vez, em 30/11/2026. Parte do desenho já foi executada no `dev` do Databricks, uma história por vez (F1 a F6), e cada registro está em `docs/validation/`. O que depende do comportamento do Free Edition e ainda não foi provado está na seção 10 ("Não verificado"). Os itens marcados **[PREMISSA]** são decisões de laboratório, não fatos de mercado (convenção do Charter).
 
-**Como ler:** a seção 1 traz as decisões e as alternativas descartadas; a seção 2 lista os ajustes feitos ao escrever o modelo, que pedem conferência na revisão do PR; as seções 3 a 8 são o modelo em si; a seção 9 reúne o que muda no Charter (v2.3, RECON-64); a seção 10 traz premissas, riscos e itens em aberto.
+**Como ler:** a seção 1 traz as decisões e as alternativas descartadas; a seção 2 lista os ajustes feitos ao escrever o modelo, que pedem conferência na revisão do PR; as seções 3 a 8 são o modelo em si; a seção 9 reúne o que mudava no Charter e foi aplicado na versão 2.4 (RECON-75); a seção 10 traz premissas, riscos e itens em aberto.
 
 ## 1. Decisões do modelo (30/11/2026)
 
@@ -500,9 +500,9 @@ erDiagram
 - O calendário (`s4_calendar`) não liga a nenhuma tabela por chave: é consultado nas regras RN-03 e RN-06 e na checagem de completude.
 - Os relacionamentos são lógicos: o Delta não impõe chaves estrangeiras, e a integridade é verificada pelas regras de qualidade e pela própria conciliação.
 
-## 9. O que muda no Charter (v2.3, RECON-64)
+## 9. O que muda no Charter (lista da v2.3, RECON-64; aplicada na v2.4, RECON-75)
 
-Este documento não edita o Charter. A lista abaixo é o insumo da aplicação dessas mudanças ao Charter. A versão 2.3 (RECON-64, 04/12/2026) aplicou só calendário, decisões e textos; as mudanças de conteúdo abaixo ainda não foram aplicadas às seções 4 a 9, e o Charter 2.3 declara que, onde divergir, vale este modelo.
+**Aplicado na versão 2.4 do Charter (RECON-75, 28/12/2026).** A lista abaixo foi o insumo dessa aplicação e fica como registro do que mudou nas seções 4 a 9. A versão 2.3 (RECON-64, 04/12/2026) tinha aplicado só calendário, decisões e textos; a 2.4 aplicou o conteúdo e removeu a nota de precedência. Este documento continua sendo a fonte do detalhe de tabelas, colunas e decisões do modelo.
 
 - **Seção 4 (fontes):** o S3 passa a ser crédito por pagamento, com referência ao pagamento do S2; o S2 passa a ter cabeçalho e rodapé com totais de controle, ajustes tipados e status de pagamento; o S1 passa a ter tipo e sequência do evento; o S4 passa a ser só CSV, como carga inicial mais mudanças.
 - **Seção 5 (modelo conceitual):** a conciliação 3 vias tem dois níveis, item (S1 × S2) e pagamento (S2 líquido × S3).

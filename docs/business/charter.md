@@ -1,11 +1,11 @@
 # Charter de Negócio — Plataforma de Conciliação Financeira de Pagamentos
 
 **Programa:** FinRisk (guarda-chuva com 6 plataformas) · **Plataforma 1 de 6**
-**Versão:** 2.3.1 — replanejamento de 14/12/2026 (RECON-76): R1 de 15/01/2027 para 29/01/2027, com checagem em 08/01/2027; calendário e capacidade; planejamento pelo ritmo medido; resultado da Sprint 5; lista de corte; Sprints 10 e 11. Base da v2.3: sincronização com as Sprints 3 e 4 (04/12/2026): adiamento da quebra dos épicos de 27/11 para 30/11, gatilho de recalibração, decisões do planejamento de 30/11 e do ponto de controle de 04/12 (cenários de realismo, TPV e painéis de SLO no dashboard, preparação do repositório público) e Faker retirado dos textos; nessa versão a data do R1 (15/01/2027) não mudava. Base da v2.2: V-10 verificada, V-11 adicionada e decisão D-13 (26/11/2026), com o escopo ganhando 1,5 hora de trabalho. Base da v2.1: re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
+**Versão:** 2.4 — aplicação das mudanças de conteúdo das seções 4 a 9, listadas na seção 9 do `modelo-de-dados.md` (RECON-75, 28/12/2026); escopo, data do R1 e decisões não mudam. Base da v2.3.1: replanejamento de 14/12/2026 (RECON-76): R1 de 15/01/2027 para 29/01/2027, com checagem em 08/01/2027; calendário e capacidade; planejamento pelo ritmo medido; resultado da Sprint 5; lista de corte; Sprints 10 e 11. Base da v2.3: sincronização com as Sprints 3 e 4 (04/12/2026): adiamento da quebra dos épicos de 27/11 para 30/11, gatilho de recalibração, decisões do planejamento de 30/11 e do ponto de controle de 04/12 (cenários de realismo, TPV e painéis de SLO no dashboard, preparação do repositório público) e Faker retirado dos textos; nessa versão a data do R1 (15/01/2027) não mudava. Base da v2.2: V-10 verificada, V-11 adicionada e decisão D-13 (26/11/2026), com o escopo ganhando 1,5 hora de trabalho. Base da v2.1: re-baseline do R1 para 15/01/2027, capacidade de 5 horas por dia e resultados das validações V-01 a V-09 (23/11/2026). Regras (seção 6) e indicadores (seção 9) validados pelo autor em 10/11/2026
 **Localização oficial:** repositório GitHub, `docs/business/charter.md` (cópia única; o Confluence apenas referencia)
 **Convenção:** itens marcados **[PREMISSA]** são decisões de laboratório propostas, não fatos de mercado. Itens marcados **[VALIDAR]** dependem de confirmação prática no Databricks Free Edition ou nas ferramentas gratuitas.
 
-**Precedência:** nas seções 4 a 9, onde este Charter divergir de `docs/architecture/modelo-de-dados.md` (decisões de 30/11/2026), vale o modelo de dados. A lista do que muda nessas seções está na seção 9 daquele documento e ainda não foi aplicada aqui.
+**Modelo de dados:** o detalhe de tabelas, colunas e decisões técnicas fica em `docs/architecture/modelo-de-dados.md`; este Charter traz o negócio, as regras e o escopo.
 
 ---
 
@@ -42,12 +42,14 @@ Identificar:
 
 | ID | Fonte | O que representa | Modo | Formato |
 |---|---|---|---|---|
-| S1 | Eventos do gateway | Ciclo de vida da transação: autorizada, capturada, cancelada, estornada | **Streaming** (arquivos chegando continuamente) | JSON |
-| S2 | Arquivo de liquidação da adquirente | O que a adquirente informa que vai pagar, por transação e parcela | **Batch** diário | CSV |
-| S3 | Extrato bancário | O que efetivamente foi creditado na conta | **Batch** diário | CSV |
-| S4 | Cadastros e contratos | Lojistas, taxas (MDR) por produto, bandeira e número de parcelas, calendário de dias úteis | Batch (carga e atualização) | CSV / Delta |
+| S1 | Eventos do gateway | Ciclo de vida da transação: autorizada, capturada, cancelada, estornada. Cada evento tem tipo e sequência (captura parcial ou múltipla) | **Streaming** (arquivos chegando continuamente) | JSON |
+| S2 | Arquivo de liquidação da adquirente | O que a adquirente informa que vai pagar, por transação e parcela, com ajustes tipados e status de pagamento. O arquivo tem cabeçalho e rodapé com totais de controle | **Batch** diário | CSV |
+| S3 | Extrato bancário | O que efetivamente foi creditado na conta: um crédito por pagamento, que aponta o pagamento do S2 (um pagamento pode ter mais de um crédito). O arquivo tem cabeçalho e rodapé | **Batch** diário | CSV |
+| S4 | Cadastros e contratos | Lojistas, taxas (MDR) por produto, bandeira e número de parcelas, calendário de dias úteis | Batch (carga inicial e mudanças) | CSV |
 
 Em fase posterior (R3): S5 — arquivo de chargebacks e disputas da bandeira.
+
+O grão, as colunas e os tipos de cada fonte estão na seção 5.2 do `modelo-de-dados.md`.
 
 **Nota de vocabulário:** neste documento, "contrato" sem qualificação designa o contrato **comercial** do lojista (S4, com as taxas MDR). O contrato **de dados** (campos, tipos, obrigatoriedade, domínios de valores e chaves de cada fonte) é sempre chamado de "contrato de dados".
 
@@ -61,23 +63,37 @@ S1 Transação capturada ──► Liquidação ESPERADA (calculada a partir de 
                                    └── compara com ──► S3 Crédito RECEBIDO no extrato
 ```
 
-Um item só é **CONCILIADO** quando as três pontas existem e batem dentro da tolerância. Quando diverge, o item é classificado pelo **primeiro ponto de quebra**.
+Um item só é **CONCILIADO** quando as três pontas existem e batem dentro da tolerância. Quando diverge, o item é classificado pelo **primeiro ponto de quebra**, na ordem S1, S2 (item) e S3 (pagamento).
+
+A conciliação tem **dois níveis**: o **item** (S1 × S2, por parcela) e o **pagamento** (soma líquida do S2, mais os ajustes, × soma dos créditos do S3). Um pagamento reúne vários itens e pode ter mais de um crédito no S3.
 
 ## 6. Regras de negócio
 
 | ID | Regra |
 |---|---|
-| RN-01 | **Chave de conciliação:** `transaction_key = hash(merchant_id, nsu, authorization_code)`. Para liquidação por parcela, acrescenta-se `installment_number`. |
+| RN-01 | **Chave de conciliação:** `transaction_key = hash(merchant_id, nsu, authorization_code)`. Para liquidação por parcela, acrescenta-se `installment_number`. O **grão** de cada fonte, que é a identidade de negócio do registro, é: S1, `transaction_key`, tipo e sequência do evento; S2, `transaction_key` (no ajuste sem transação, o `payment_id`), parcela, tipo de registro e, no ajuste, tipo e sequência do ajuste; S3, `bank_entry_id`; S4, a chave do cadastro ou do contrato mais `effective_from`, e a data no calendário. As colunas estão na seção 5.2 do `modelo-de-dados.md`. |
 | RN-02 | **Valor líquido esperado da parcela** = valor bruto da parcela − MDR do contrato vigente na data da captura. Arredondamento a 2 casas; o resíduo de centavos vai para a última parcela [PREMISSA]. |
-| RN-03 | **Data de liquidação esperada:** débito em D+1 útil, crédito à vista em D+30, parcela *n* em D+30·n, ajustadas para o próximo dia útil. Parametrizável na tabela de contratos [PREMISSA]. |
-| RN-04 | **Tolerância:** diferença absoluta de até R$ 0,01 por item é considerada conciliada. |
-| RN-05 | **Duplicidade:** mesma `transaction_key` com `event_id` ou arquivo diferente mantém o primeiro registro e marca os demais como duplicados. Um valor nunca é somado duas vezes. |
-| RN-06 | **Atraso:** liquidação esperada que não aparece no extrato após D+1 útil da data esperada vira `ATRASADO`. A tolerância é parametrizável. |
+| RN-03 | **Data de liquidação esperada:** débito em D+1 útil, crédito à vista em D+30, parcela *n* em D+30·n, ajustadas para o próximo dia útil. Parametrizável na tabela de contratos [PREMISSA]. A janela vem do contrato do S4 (`first_settlement_days`, `installment_interval_days` e `day_count`, em dias úteis ou corridos); os valores acima são os de QA e PROD, e o DEV usa um perfil comprimido, para que um teste de crédito parcelado precise de uma semana de dados. Premissas da F5 (16/12/2026) [PREMISSA]: a captura é 24x7 e a liquidação só existe em dia útil; o "D+1 útil" conta a partir do último dia útil até o dia da captura, então as capturas de sexta, sábado e domingo liquidam na segunda; o dia da captura é o dia UTC do `event_time`, sem horário de corte e sem conversão para o horário de Brasília. |
+| RN-04 | **Tolerância:** diferença absoluta de até R$ 0,01 por item é considerada conciliada. No nível do pagamento, a tolerância é de R$ 0,01 sobre a diferença entre a soma dos créditos do S3 e o líquido do S2 (decidida na F5, RECON-39, em 16/12/2026) [PREMISSA]. |
+| RN-05 | **Duplicidade e correção:** um registro cujo grão (RN-01) já existe é classificado pela tabela abaixo, e um valor nunca é somado duas vezes. "Primeiro" e "versão mais nova" valem pela **ordem de entrega** (`reference_date`, sequência do arquivo, arquivo e ocorrência da linha), e não pela hora do evento. |
+| RN-06 | **Atraso:** liquidação esperada que não aparece no extrato após D+1 útil da data esperada vira `ATRASADO`. A tolerância é parametrizável. A contagem de dias úteis e o dia da captura seguem a RN-03. |
 | RN-07 | **Cancelamentos e estornos:** cancelamento total ou parcial antes da liquidação reduz o valor esperado. Estorno pós-liquidação (ajuste negativo na liquidação seguinte) fica para o R3. |
 | RN-08 | **Eventos tardios:** transações podem chegar com até 7 dias de atraso [PREMISSA]. Ao chegar, o item é reaberto e reconciliado de novo, de forma idempotente. |
-| RN-09 | **Imutabilidade:** a camada Bronze é append-only. Correções geram nova versão na Silver, sem update destrutivo, preservando a trilha de auditoria. |
+| RN-09 | **Imutabilidade:** a camada Bronze é append-only. Correções geram nova versão na Silver, sem update destrutivo, preservando a trilha de auditoria. A versão atual de cada registro é uma view (`<tabela>_current`), e a classificação de um registro pode ganhar uma nova revisão quando um arquivo atrasado muda a ordem de entrega, sempre acrescentando uma linha, sem atualizar nada no lugar. |
 | RN-10 | **Registros inválidos** (schema, nulos obrigatórios, valores incoerentes) vão para **quarentena** com o motivo. Não interrompem o pipeline. |
 | RN-11 | **Reprocessamento idempotente:** reexecutar o mesmo dia produz o mesmo resultado, sem duplicar registros. |
+
+**Classificação de um registro que chega (RN-05).** Vale a primeira linha que se aplica:
+
+| # | Situação do registro novo | Resultado |
+|---|---|---|
+| 0 | Grão nunca visto | `ORIGINAL`, versão 1 |
+| 1 | Conteúdo igual ao da versão atual | `DUPLICATE` |
+| 2 | Conteúdo diferente da versão atual e com marcador explícito de correção | `CORRECTION`: nova versão (RN-09), e a anterior fica preservada |
+| 3 | Conteúdo igual ao de uma versão anterior (não a atual), sem marcador | `DUPLICATE` (reentrega atrasada de versão antiga) |
+| 4 | Conteúdo diferente de todas as versões, sem marcador | `DUPLICATE` do subtipo `CONFLITO`: mantém a versão atual e fica visível para revisão; o pipeline nunca decide em silêncio |
+
+O único marcador de correção do R1 é o `resend_flag` do S2. Conteúdo é o conjunto das colunas de negócio da fonte, sem identificadores técnicos, metadados de arquivo nem o marcador (seção 5.2 do `modelo-de-dados.md`). Os subtipos de `DUPLICATE` são `REENTREGA` (S1: o mesmo `event_id` chegou de novo em outro arquivo ou posição), `REPETICAO` (conteúdo idêntico com `event_id` diferente no S1, ou em outro arquivo ou posição no S1, S2, S3 e S4), `ARQUIVO_REPETIDO` (o arquivo inteiro repete o conteúdo de outro arquivo de nome diferente) e `CONFLITO` (linha 4). Se mais de um subtipo se aplica, vale a ordem `ARQUIVO_REPETIDO`, `REENTREGA`, `REPETICAO`.
 
 ## 7. Status de conciliação
 
@@ -85,13 +101,17 @@ Um item só é **CONCILIADO** quando as três pontas existem e batem dentro da t
 |---|---|
 | `CONCILIADO` | Três pontas existem e batem dentro da tolerância |
 | `PENDENTE_LIQUIDACAO` | Ainda dentro do prazo esperado |
-| `DIVERGENTE_VALOR` | Valor informado ou recebido difere do esperado |
+| `DIVERGENTE_VALOR` | Valor informado ou recebido difere do esperado. Ponto de quebra `S2_ITEM` (valor do item no S2) ou `S3_PAYMENT` (soma dos créditos diferente do líquido do pagamento) |
 | `DIVERGENTE_TAXA` | MDR aplicado difere do contratado |
-| `ATRASADO` | Liquidação esperada não recebida após a tolerância |
-| `DUPLICADO` | Repetição de uma chave já processada |
+| `ATRASADO` | Liquidação esperada não recebida após a tolerância. Ponto de quebra `S2_ITEM` (item não informado no S2) ou `S3_PAYMENT` (pagamento informado no S2 e sem crédito no S3) |
+| `DUPLICADO` | Registro repetido (subtipos da RN-05). É status do registro, não do item: o item mantido segue com o status da conciliação |
 | `ORFAO_LIQUIDACAO` | Item na liquidação sem transação de origem |
-| `ORFAO_CREDITO` | Crédito no extrato sem item de liquidação correspondente |
+| `ORFAO_CREDITO` | Crédito no extrato sem pagamento correspondente no S2. Existe só no nível do pagamento |
 | `CANCELADO` | Transação cancelada antes da liquidação |
+
+Cada status divergente carrega o **ponto de quebra** (`break_point`): `S1`, `S2_ITEM` ou `S3_PAYMENT`. O item é classificado pelo primeiro ponto de quebra; se passa no S1 e no S2, herda o resultado do pagamento (sem crédito após a tolerância, `ATRASADO`, ou `PENDENTE_LIQUIDACAO` dentro do prazo; com crédito diferente do esperado, `DIVERGENTE_VALOR` com `S3_PAYMENT`), e a diferença de valor é registrada só no nível do pagamento. Os nove status continuam.
+
+**Lacuna (não decidida):** uma transação capturada de um lojista sem contrato vigente na data da captura não tem status, porque o valor esperado não pode ser calculado. O tratamento pode ser decidido na fatia C2 (RECON-44).
 
 ## 8. Geração de dados e gabarito
 
@@ -107,7 +127,9 @@ O gerador do projeto injeta falhas com taxas configuráveis. Valores iniciais pr
 | Eventos tardios | 2,0% |
 | Registros inválidos | 0,5% |
 
-Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O motor de conciliação nunca a lê; apenas os testes de validação a usam para medir se o motor encontrou o que foi injetado (recall e precisão por tipo de divergência).
+Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O motor de conciliação nunca a lê; apenas os testes de validação a usam para medir se o motor encontrou o que foi injetado (recall e precisão por tipo de divergência). Cada falha registra o código do cenário no catálogo de cenários do gerador (`scenario_id`) e, quando houver, o caso real ou a fonte em que o cenário se inspira (`real_world_reference`).
+
+**Cenários de realismo (ponto de controle de 04/12/2026, D-10).** Entram no R1: o arquivo duplicado, o evento fora de ordem com reentrega do mesmo `event_id` e a janela de eventos tardios parametrizável, a captura parcial e o reenvio sinalizado do S2 (RECON-73, que está na lista de corte da seção 10). Ficam para o R2: arquivo do dia seguinte ausente, arquivo de recuperação repetindo dados, liquidação dividida em mais de um pagamento e pagamento adiado por débito compensado. Ficam para o R2 ou o R3: duplicidade provável (mesmo cartão, valor e data com ids diferentes), apresentação tardia até 30 dias, deduções por fatura, chargeback, antecipação, cessão e gravame, registradoras e câmbio.
 
 ## 9. Indicadores
 
@@ -115,14 +137,14 @@ Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O mot
 
 | ID | Indicador | Definição |
 |---|---|---|
-| K1 | Taxa de conciliação automática (valor) | Σ valor conciliado ÷ Σ valor esperado no período |
-| K2 | Taxa de conciliação automática (quantidade) | Itens conciliados ÷ itens esperados |
-| K3 | Valor em divergência | R$ por tipo de status divergente |
+| K1 | Taxa de conciliação automática (valor) | Σ valor conciliado ÷ Σ valor esperado no período. Conservador: os itens de um pagamento divergente contam como não conciliados |
+| K2 | Taxa de conciliação automática (quantidade) | Itens conciliados ÷ itens esperados. Conservador, como o K1 |
+| K3 | Valor em divergência | R$ por tipo de status divergente, somando a diferença no nível em que foi observada (item ou pagamento), sem repetir o mesmo erro em cada item do pagamento |
 | K4 | Aging de pendências | Valor e quantidade em faixas: 0–1, 2–5, 6–15 e mais de 15 dias |
 | K5 | Take rate efetivo vs contratado | Σ MDR cobrado ÷ Σ bruto, comparado ao contratado, em pontos percentuais |
-| K6 | Atraso médio de liquidação | Dias úteis entre a data esperada e a data do crédito |
-| K7 | Taxa de duplicidade | Itens duplicados ÷ itens recebidos |
-| K8 | Tempo de detecção | Tempo entre a chegada do evento e a atribuição do status |
+| K6 | Atraso médio de liquidação | Dias úteis entre a data esperada e a data do último crédito do pagamento no S3 (`credit_date`) |
+| K7 | Taxa de duplicidade | Registros duplicados ÷ registros recebidos, com quebra por subtipo (RN-05); o denominador (por fonte ou total) é definido na O2 (RECON-59) |
+| K8 | Tempo de detecção | Tempo entre a chegada do evento e a atribuição do status (`trigger_ingested_at` e `status_assigned_at`, na Gold) |
 
 ### Indicadores de plataforma (SLOs propostos) [PREMISSA]
 
@@ -138,7 +160,7 @@ Cada falha injetada é registrada numa tabela **`ground_truth`** separada. O mot
 ### R1 (MVP maduro) — dentro do escopo
 
 - Gerador de dados do projeto, só com a biblioteca padrão do Python: cadastros, contratos, ciclo de vida de transações, liquidação e extrato, com injeção de falhas e `ground_truth`.
-- Cenários de realismo no gerador (decisão de 04/12/2026, D-10): arquivo duplicado, evento fora de ordem com reentrega do mesmo `event_id`, janela de eventos tardios parametrizável, captura parcial e reenvio sinalizado do S2. A lista completa dos candidatos está na seção 9 do `modelo-de-dados.md`.
+- Cenários de realismo no gerador (decisão de 04/12/2026, D-10): arquivo duplicado, evento fora de ordem com reentrega do mesmo `event_id`, janela de eventos tardios parametrizável, captura parcial e reenvio sinalizado do S2. A lista completa, com o que fica para o R2 e o R3, está na seção 8.
 - Ingestão streaming de S1 e batch de S2, S3 e S4.
 - Arquitetura Medallion (Bronze, Silver e Gold) em Delta Lake, com governança no Unity Catalog.
 - Motor de conciliação 3 vias parametrizado, em Python orientado a objetos com PySpark.
@@ -176,7 +198,7 @@ Cada release tem critérios de aceite definidos ao ser aberta e só é considera
 | Data-base original do R1 | **11/12/2026**, mantida como linha de base para medir desvio |
 | Re-baseline do R1 | **15/01/2027**, registrado em 23/11/2026 (D-10). Risco declarado até **01/02/2027**. Motivos: escopo ampliado na v2.0, capacidade reduzida de 7 a 8 para 5 horas por dia (outro projeto), Sprint 2 não executada e pausa de 21 a 25/12 |
 | Replanejamento de 14/12/2026 | **R1 em 29/01/2027** (RECON-76, D-10), dentro do risco declarado até 01/02/2027, com checagem em 08/01/2027. Motivos: a Sprint 5 entregou 39% do planejado (7 de 18 pontos); na sexta 11/12 não houve trabalho; a semana de 14 a 18/12 tem cerca de 15 horas; não há atividades de 21 a 27/12 e de 01 a 03/01; o ritmo medido nas Sprints 3 e 4 (13,6 e 13,7 horas por semana, contando todas as histórias) é menor que as 25 horas nominais |
-| Sprints | Semanais, de segunda a sexta (D-08). Sprint 1 (09–13/11), concluída; Sprint 2 (16–20/11), não executada; Sprint 3 (23–27/11), concluída; Sprint 4 (30/11–04/12), encerrada em 04/12; Sprint 5 (07–11/12), fechada em 14/12 com 7 de 18 pontos; Sprint 6 (14–18/12), ativa; sem sprint de 21 a 27/12; Sprint 7 (28/12–01/01); Sprint 8 (04–08/01); Sprint 9 (11–15/01); Sprint 10 (18–22/01); Sprint 11 (25–29/01) |
+| Sprints | Semanais, de segunda a sexta (D-08). Sprint 1 (09–13/11), concluída; Sprint 2 (16–20/11), não executada; Sprint 3 (23–27/11), concluída; Sprint 4 (30/11–04/12), encerrada em 04/12; Sprint 5 (07–11/12), fechada em 14/12 com 7 de 18 pontos; Sprint 6 (14–18/12), fechada em 18/12; sem sprint de 21 a 27/12; Sprint 7 (28–31/12); Sprint 8 (04–08/01); Sprint 9 (11–15/01); Sprint 10 (18–22/01); Sprint 11 (25–29/01) |
 | Unidade de estimativa | 1 ponto = 1 hora estimada (D-09) |
 | Dedicação | De 09 a 13/11/2026: 7 a 8 horas por dia. A partir de 23/11/2026: **5 horas por dia**, de segunda a sexta, exceto feriados e a pausa de 21 a 25/12 (retorno em 28/12). Em 14/12/2026: semana de 14 a 18/12 com cerca de 15 horas no total; sem atividades de 21 a 27/12 e de 01 a 03/01 (retornos em 28/12 e em 04/01); 25/01/2027 sem trabalho; o planejamento passa a usar o ritmo medido, cerca de 2,8 horas por dia útil |
 | Dias úteis | 33, de 24/11/2026 a 15/01/2027 (sem 21 a 25/12 e sem 01/01), o que dá **165 horas** de capacidade. Em 14/12/2026, de 14/12 a 29/01/2027: 130 horas nominais (15 horas na semana de 14/12 e 5 horas por dia nos demais dias úteis, sem 21 a 27/12, 01 a 03/01 e 25/01) |
@@ -256,7 +278,7 @@ Os registros ficam em `docs/validation/`.
 2. Em 08/01/2027: checar o ritmo real contra o plano e, se estiver pior, aplicar a lista de corte da seção 10 ou mover a data, com registro pela D-10.
 3. Depois: fatias por cenário (C0 a C10, com os cenários de realismo da D-10), contratos de dados e qualidade (G1 a G5), observabilidade e dashboard com TPV e SLOs (O1 e O2), notebooks de exploração (RECON-72), promoção DEV → QA → PROD (P1, RECON-60) e cota diária de compute (M1, RECON-61).
 4. Verificar cedo o que ainda está em aberto: a cota diária de compute (V-05), as tags de custo nos jobs (V-09), o catálogo parametrizado no dashboard do bundle (V-04) e os targets `qa` e `prod` do bundle, que nunca foram testados.
-5. Decidir: teste de integração automatizado no Databricks, simulação de custos antes do R2, a aplicação ao Charter das mudanças listadas na seção 9 do `modelo-de-dados.md` (RECON-75) e a execução diária agendada do job, que fica no R2 (RECON-81).
+5. Decidir: teste de integração automatizado no Databricks, simulação de custos antes do R2 e a execução diária agendada do job, que fica no R2 (RECON-81). A aplicação ao Charter das mudanças listadas na seção 9 do `modelo-de-dados.md` (RECON-75) está feita nesta versão (2.4).
 
 ## 15. Histórico de versões
 
@@ -270,3 +292,4 @@ Os registros ficam em `docs/validation/`.
 | 2.2 | V-10 verificada (RECON-24) e V-11 adicionada. Decisão D-13: a V-11 e a pasta de lições aprendidas entram no R1, com +1,5 h de esforço; a data de 15/01/2027 não muda e a margem é revisada em 30/11/2026. Próximos passos atualizados |
 | 2.3 | Sincronização com as Sprints 3 e 4 (RECON-64, 04/12/2026): coluna de situação das validações atualizada para 04/12 (a V-11 já estava verificada na tabela); adiamento da quebra dos épicos e da revalidação da data do R1, de 27/11 para 30/11 (D-10); linha do gatilho de recalibração e resultados das Sprints 3 e 4 no cronograma; decisões do ponto de controle de 04/12 (cenários de realismo, TPV e painéis dos SLO-03 e SLO-04, preparação do repositório público; D-05 e D-10); Faker retirado dos textos, porque o gerador usa só a biblioteca padrão (registro da RECON-35); nota de precedência do modelo de dados. As seções 4 a 9 seguem como na v2.2; as mudanças delas estão na seção 9 de `modelo-de-dados.md` |
 | 2.3.1 | Replanejamento de 14/12/2026 (RECON-76): R1 de 15/01/2027 para 29/01/2027, com checagem em 08/01/2027; calendário e capacidade (semana de 14/12 com cerca de 15 horas, sem atividades de 21 a 27/12 e de 01 a 03/01, sem 25/01); planejamento pelo ritmo medido; resultado da Sprint 5 e gatilho de recalibração disparado; Sprints 10 e 11; lista de corte; execução diária agendada do job fica no R2 (RECON-81). As seções 4 a 9 seguem como na v2.3; a aplicação das mudanças do modelo de dados continua na RECON-75 (v2.4) |
+| 2.4 | Aplicação ao Charter das mudanças de conteúdo das seções 4 a 9 listadas na seção 9 de `modelo-de-dados.md` (RECON-75, 28/12/2026): fontes S1 a S4 (S2 com totais de controle e ajustes, S3 por pagamento, S4 só CSV), dois níveis da conciliação, grão (RN-01), janela de liquidação do contrato e premissas da F5 (RN-03 e RN-06), tolerância do pagamento (RN-04), classificação de duplicidade e correção (RN-05), versão atual e revisão (RN-09), pontos de quebra e `DUPLICADO` como status do registro (seção 7), `scenario_id` e `real_world_reference` (seção 8), K1 a K3 e K6 a K8, lacuna do contrato vigente e cenários de realismo da D-10. Nota de precedência removida. A linha de sprints do cronograma foi corrigida (Sprint 6 fechada; Sprint 7 de 28 a 31/12). Escopo, data do R1 (29/01/2027) e decisões não mudam |
