@@ -7,6 +7,7 @@ Registro do teste feito em 25/11/2026 (RECON-24), com o ajuste e a nova execuç�
 - **Sim.** Um service principal (SP) com secret OAuth (M2M) autentica a CLI do Databricks sem navegador, na máquina local e no GitHub Actions.
 - O workflow `.github/workflows/v10-databricks-auth.yml` executou `validate`, `deploy` e `destroy` do spike `spikes/v01-bundle` no target `dev`, como o SP. O run #1 (25/11, gatilho `push`, commit `7c90938`) terminou com sucesso em 16 s e imprimiu o nome do SP no passo de identidade. O run #2 (26/11, commit `aa76d5c`, já com `shell: bash` e `checkout@v5`) também terminou com sucesso em 16 s, sem avisos (Annotations), e o passo de identidade imprimiu `finrisk-recon-ci`. O run #3 (26/11, gatilho `workflow_dispatch` a partir da `main`, commit `9217ade`) terminou com sucesso em 21 s, sem avisos; o nome da identidade não foi conferido nesse run, e o passo roda com `pipefail` e ficou verde.
 - O spike só tem um recurso `job`. O que não foi coberto está em "O que não foi testado".
+- **As 3 execuções foram apagadas do GitHub em 29/12/2026 (RECON-74), antes de o repositório ficar público.** Os logs imprimiam o host do workspace e o Application ID do SP. Os números, os tempos e os horários deste registro continuam valendo como a anotação dessas execuções, mas os logs não podem mais ser abertos.
 
 ## O que foi testado
 
