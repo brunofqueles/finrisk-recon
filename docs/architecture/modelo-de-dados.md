@@ -443,18 +443,18 @@ Na O1 (RECON-58), cada tarefa de dados devolve o que mediu de cada tabela, e o `
 | Etapa | `rows_read` | `rows_written` | `rows_duplicate` |
 |---|---|---|---|
 | Geração | nulo | nulo | nulo |
-| Bronze | linhas lidas dos arquivos do Volume, com cabeçalho e rodapé; nulo no S1, porque o stream não devolve quantas linhas leu | linhas novas gravadas | nulo |
+| Bronze | linhas de todos os arquivos que estão no Volume, não só os novos, com cabeçalho e rodapé (o número cresce a cada dia; o volume novo do dia é `rows_written`); nulo no S1, porque o stream não devolve quantas linhas leu | linhas novas gravadas | nulo |
 | Silver | registros da Bronze que ainda não estavam na Silver, sem cabeçalho nem rodapé | linhas acrescentadas (registros novos e novas revisões) | linhas acrescentadas com `record_role = DUPLICATE` |
 | Gold | itens (na `item_reconciliation`) ou pagamentos (na `payment_reconciliation`) avaliados | inseridos mais atualizados pelo `MERGE` | nulo |
 
 - `rows_quarantined` fica nula até a quarentena existir (C2, RECON-44).
-- `table_size_bytes` é o tamanho da tabela depois da tarefa (`sizeInBytes` do `DESCRIBE DETAIL`), gravado só em `FINISHED` com `SUCCESS`. É nulo na geração, que não grava em tabela. Se a medição falhar, grava nulo e a tarefa avisa na saída, sem falhar: o tamanho não é o resultado da tarefa. Não é o tamanho do que a tarefa gravou, e sim o da tabela inteira.
+- `table_size_bytes` é o tamanho da tabela depois da tarefa (`sizeInBytes` do `DESCRIBE DETAIL`), gravado só em `FINISHED` com `SUCCESS`. É nulo na geração, que não grava em tabela. Se a medição falhar, grava nulo e a tarefa avisa na saída, sem falhar: o tamanho não é o resultado da tarefa. Não é o tamanho do que a tarefa gravou, e sim o da tabela inteira. Verificado em 30/12/2026 dentro do job serverless do `dev`, com uma ressalva: o Delta roda um `OPTIMIZE` automático logo depois do commit, e o valor lido nessa execução já era o da tabela otimizada; se a leitura vier antes, o tamanho será o anterior (registro em `docs/validation/recon-58-tabela-de-execucoes-completa.md`).
 - `duration_ms` é o tempo que a tarefa levou para aquela tabela, em milissegundos, e só aparece no `FINISHED`. Na Gold a avaliação é uma só e serve às duas tabelas, então o tempo dela entra na `item_reconciliation`. Na geração é o passo inteiro. No `FAILED` é o tempo desde o começo da tarefa, sem contagens nem tamanho.
 - O SLO-02 continua saindo dos `event_ts`: o `STARTED` é gravado antes da tarefa e não mudou.
 
 **Tentativas.** O serverless refaz sozinho a tarefa que falha (auto-otimização, ligada por padrão) com o mesmo `job_run_id`, então o mesmo (execução, tarefa, tabela, fase) pode aparecer mais de uma vez. A coluna `attempt` as distingue: o gravador a conta no `STARTED`, como 1 mais a maior tentativa já gravada para o mesmo `job_run_id` e a mesma `task_key`, e todas as linhas da tentativa levam o mesmo número. Sem `job_run_id` (execução manual) ela fica nula. Se o gravador não conseguir ler a tabela para contar, a tarefa não roda (a mesma regra da F6 para o `STARTED`).
 
-**Tabela que já existe.** As linhas gravadas antes da RECON-58 ficam com `attempt` e `duration_ms` nulos. A `init_landing` acrescenta as duas colunas à tabela já criada (`ALTER TABLE … ADD COLUMNS`) e para com erro se as colunas dela não forem o começo das do modelo, porque a gravação é por posição.
+**Tabela que já existe.** As linhas gravadas antes da RECON-58 ficam com `attempt` e `duration_ms` nulos. A `init_landing` acrescenta as duas colunas à tabela já criada (`ALTER TABLE … ADD COLUMNS`) e para com erro se as colunas dela não forem o começo das do modelo, porque a gravação é por posição. A migração foi provada na tabela Delta do `dev` em 30/12/2026.
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
