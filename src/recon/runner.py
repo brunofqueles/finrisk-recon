@@ -6,7 +6,8 @@ Cada tarefa nova é um módulo em `recon/tasks/` com a função `run`, sem noteb
 
 As tarefas de dados também gravam na `ops.executions` (RECON-40): `STARTED` antes de `run` e
 `FINISHED` depois, com `SUCCESS` ou `FAILED` (modelo de dados, decisão 1.8). Quais tarefas e em
-que tabelas está em `recon.pipeline.executions_model`.
+que tabelas está em `recon.pipeline.executions_model`. Desde a O1 (RECON-58), o `run` de uma
+tarefa de dados devolve o que mediu de cada tabela (`TableMeasure`), e o `FINISHED` leva isso.
 """
 
 import importlib
@@ -55,7 +56,7 @@ def _optional_date(text: str) -> date | None:
 def _record_failure(recorder, error: Exception) -> None:
     """Grava o `FINISHED` com `FAILED` sem esconder o erro da tarefa, que é o que importa."""
     try:
-        recorder.finished(error)
+        recorder.finished(error=error)
     except Exception as telemetry_error:
         print(f"ops.executions: não gravou o FINISHED com FAILED ({telemetry_error!r})")
 
@@ -108,10 +109,10 @@ def run_task(
         recorder.started()
 
     try:
-        module.run(spark, context)
+        measures = module.run(spark, context)
     except Exception as error:
         if recorder is not None:
             _record_failure(recorder, error)
         raise
     if recorder is not None:
-        recorder.finished()
+        recorder.finished(measures)

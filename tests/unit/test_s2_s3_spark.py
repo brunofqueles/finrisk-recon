@@ -17,6 +17,7 @@ pytest.importorskip("pyspark")
 
 from recon.generator import files  # noqa: E402
 from recon.pipeline import bronze, silver  # noqa: E402
+from recon.pipeline.executions_model import targets_for  # noqa: E402
 from recon.pipeline.sources import S2_S3_SOURCES, S2_SETTLEMENT_LINES, S3_BANK_ENTRIES  # noqa: E402
 from recon.tasks import generate_debit, ingest_s2_s3  # noqa: E402
 from recon.tasks.init_landing import SOURCE_VOLUMES  # noqa: E402
@@ -64,7 +65,12 @@ def s3_file(volumes, *records, day="20261202", sequence=1):
 
 
 def ingest(spark):
-    ingest_s2_s3.run(spark, SimpleNamespace(catalog=CATALOG))
+    return ingest_s2_s3.run(spark, SimpleNamespace(catalog=CATALOG))
+
+
+def counts(measure):
+    """O que a tarefa mediu de uma tabela: (lidas, gravadas, duplicadas)."""
+    return (measure.rows_read, measure.rows_written, measure.rows_duplicate)
 
 
 def table(spark, name):
@@ -374,6 +380,56 @@ def test_cold_start_creates_the_tables_and_loads_both_sources(spark, volumes):
     assert count(spark, "silver.s2_settlement_lines_current") == 3
     assert count(spark, "silver.s3_bank_entries_current") == 1
     assert {row["record_role"] for row in table(spark, S2_TABLE).collect()} == {"ORIGINAL"}
+
+
+def test_the_task_measures_exactly_the_tables_it_declares_to_the_recorder(spark, volumes):
+    s2_file(volumes, ITEM)
+    s3_file(volumes, ENTRY)
+
+    measures = ingest(spark)
+
+    assert set(measures) == {target.table for target in targets_for("ingest_s2_s3")}
+    for measure in measures.values():
+        assert isinstance(measure.duration_ms, int)
+        assert measure.duration_ms >= 0
+
+
+def test_the_first_run_measures_the_lines_read_and_the_rows_written_of_each_table(spark, volumes):
+    s2_file(volumes, ITEM, ADJUSTMENT, ADJUSTMENT_WITHOUT_ORIGIN)
+    s3_file(volumes, ENTRY)
+
+    measures = ingest(spark)
+
+    # Na Bronze entram cabeçalho e rodapé; na Silver, só os registros.
+    assert counts(measures["bronze.s2_settlement_lines"]) == (5, 5, None)
+    assert counts(measures["bronze.s3_bank_entries"]) == (3, 3, None)
+    assert counts(measures[S2_TABLE]) == (3, 3, 0)
+    assert counts(measures[S3_TABLE]) == (1, 1, 0)
+
+
+def test_the_second_run_reads_the_files_again_but_writes_nothing(spark, volumes):
+    s2_file(volumes, ITEM)
+    s3_file(volumes, ENTRY)
+    ingest(spark)
+
+    measures = ingest(spark)
+
+    assert counts(measures["bronze.s3_bank_entries"]) == (3, 0, None)
+    assert counts(measures[S3_TABLE]) == (0, 0, 0)
+    assert counts(measures[S2_TABLE]) == (0, 0, 0)
+
+
+def test_a_repetition_in_a_later_file_is_counted_as_a_duplicate_written_to_the_silver(
+    spark, volumes
+):
+    s3_file(volumes, ENTRY)
+    ingest(spark)
+    s3_file(volumes, ENTRY, day="20261203")
+
+    measures = ingest(spark)
+
+    assert counts(measures["bronze.s3_bank_entries"]) == (6, 3, None)
+    assert counts(measures[S3_TABLE]) == (1, 1, 1)
 
 
 def test_second_run_with_the_same_files_writes_nothing(spark, volumes):

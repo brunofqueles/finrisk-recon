@@ -1,6 +1,8 @@
 """Testes da tarefa `generate_debit`: arquivos gravados, nomes, conteúdo do S4 e idempotência."""
 
+import time
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
@@ -172,10 +174,32 @@ def test_task_is_reachable_through_the_runner(monkeypatch):
         def started(self):
             pass
 
-        def finished(self, error=None):
+        def finished(self, measures=None, *, error=None):
             pass
 
     monkeypatch.setattr(runner, "ExecutionRecorder", SilentRecorder)
 
     with pytest.raises(ValueError, match="reference_date inválido"):
         run_task(Spark(), task_name="generate_debit", catalog="recon_dev")
+
+
+def test_run_measures_only_the_time_of_the_whole_step_because_there_is_no_table(monkeypatch):
+    def slow_generate(**arguments):
+        time.sleep(0.05)
+        return ["/Volumes/recon_dev/landing/s4_cadastros/arquivo.csv"]
+
+    monkeypatch.setattr(generate_debit, "generate", slow_generate)
+    context = SimpleNamespace(
+        catalog="recon_dev",
+        reference_date="2026-12-01",
+        seed="42",
+        transactions_per_day="300",
+        history_start="2026-12-01",
+    )
+
+    measures = generate_debit.run(None, context)
+
+    assert set(measures) == {None}
+    measure = measures[None]
+    assert 50 <= measure.duration_ms < 5000
+    assert (measure.rows_read, measure.rows_written, measure.rows_duplicate) == (None, None, None)

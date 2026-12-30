@@ -99,7 +99,7 @@ Conteúdo é o conjunto das colunas de negócio da fonte, sem identificadores t�
 
 ### 1.8 Tabela de execuções (`ops.executions`)
 
-**Decisão.** O grão fica fixo agora e é preenchido em duas etapas: uma tabela append-only com uma linha por (tarefa × tabela de destino × fase), em que cada tarefa do job (geração, Bronze, Silver e Gold) grava `STARTED` ao começar e `FINISHED` (`SUCCESS` ou `FAILED`) ao terminar. Uma tarefa que morre sem terminar deixa um `STARTED` sem par, e isso conta como falha no SLO-04; gravar só no fim deixaria um ponto cego. A F6 (RECON-40) grava o subconjunto de identificação, tempo e status; a O1 (RECON-58) preenche contagens e bytes sem mudar o esquema (critério de aceite 12).
+**Decisão.** O grão fica fixo agora e é preenchido em duas etapas: uma tabela append-only com uma linha por (tarefa × tabela de destino × fase), em que cada tarefa do job (geração, Bronze, Silver e Gold) grava `STARTED` ao começar e `FINISHED` (`SUCCESS` ou `FAILED`) ao terminar. Uma tarefa que morre sem terminar deixa um `STARTED` sem par, e isso conta como falha no SLO-04; gravar só no fim deixaria um ponto cego. A F6 (RECON-40) grava o subconjunto de identificação, tempo e status; a O1 (RECON-58) preenche contagens, bytes e duração por tabela e acrescenta duas colunas no fim, `attempt` e `duration_ms`. O critério de aceite 12 supunha o esquema fixo; o grão e as colunas de contagem não mudam, e as duas novas entram porque o serverless refaz sozinho a tarefa que falha (achado da F6) e o SLO-04 precisa distinguir as tentativas.
 
 **Medidas que não vêm da `ops`.** O SLO-01 (frescor do streaming) sai da própria Bronze (`ingested_at − source_file_modified_at`). O K8 (tempo de detecção) sai de colunas dos dados (`trigger_ingested_at` e `status_assigned_at` na Gold).
 
@@ -434,9 +434,27 @@ Pelo ADR-0003, a Gold é gravada por `MERGE` pela chave do item (e do pagamento)
 
 Append-only, com uma linha por (tarefa × tabela de destino × fase) (decisão 1.8). Tarefas que não gravam em tabela (por exemplo, a geração) têm `target_table` nulo.
 
-Na F6 (RECON-40), a `init_landing` cria a tabela e as 5 tarefas de dados gravam (`generate_debit`, `ingest_s4`, `ingest_s1`, `ingest_s2_s3` e `build_gold`); `smoke` e `init_landing` não gravam. O runner grava `STARTED` e `FINISHED` com uma linha por tabela declarada para a tarefa, todas com o mesmo instante: até a O1, o tempo por tabela é o tempo da tarefa. Os contadores e o `table_size_bytes` ficam nulos até a O1, e `source` também é nulo na geração.
+Na F6 (RECON-40), a `init_landing` cria a tabela e as 5 tarefas de dados gravam (`generate_debit`, `ingest_s4`, `ingest_s1`, `ingest_s2_s3` e `build_gold`); `smoke` e `init_landing` não gravam. O runner grava `STARTED` e `FINISHED` com uma linha por tabela declarada para a tarefa. `source` é nulo na geração e na Gold.
 
-O serverless refaz sozinho a tarefa que falha (auto-otimização, ligada por padrão) e a tabela ainda não tem coluna de tentativa: o mesmo (execução, tarefa, tabela, fase) pode aparecer mais de uma vez, e as linhas se distinguem só pela ordem de `event_ts`. A coluna de tentativa entra na O1. Até lá, quem lê a tabela pareia `STARTED` e `FINISHED` por essa ordem dentro da tarefa, e a regra do SLO-04 para uma tentativa que falha seguida de outra que passa na mesma execução ainda não está definida.
+Na O1 (RECON-58), cada tarefa de dados devolve o que mediu de cada tabela, e o `FINISHED` com `SUCCESS` grava isso. O `STARTED` continua gravado antes da tarefa, sem medidas, para que um `STARTED` sem par continue contando como falha.
+
+**O que cada etapa conta** (`rows_read`, `rows_written` e `rows_duplicate`):
+
+| Etapa | `rows_read` | `rows_written` | `rows_duplicate` |
+|---|---|---|---|
+| Geração | nulo | nulo | nulo |
+| Bronze | linhas lidas dos arquivos do Volume, com cabeçalho e rodapé; nulo no S1, porque o stream não devolve quantas linhas leu | linhas novas gravadas | nulo |
+| Silver | registros da Bronze que ainda não estavam na Silver, sem cabeçalho nem rodapé | linhas acrescentadas (registros novos e novas revisões) | linhas acrescentadas com `record_role = DUPLICATE` |
+| Gold | itens (na `item_reconciliation`) ou pagamentos (na `payment_reconciliation`) avaliados | inseridos mais atualizados pelo `MERGE` | nulo |
+
+- `rows_quarantined` fica nula até a quarentena existir (C2, RECON-44).
+- `table_size_bytes` é o tamanho da tabela depois da tarefa (`sizeInBytes` do `DESCRIBE DETAIL`), gravado só em `FINISHED` com `SUCCESS`. É nulo na geração, que não grava em tabela. Se a medição falhar, grava nulo e a tarefa avisa na saída, sem falhar: o tamanho não é o resultado da tarefa. Não é o tamanho do que a tarefa gravou, e sim o da tabela inteira.
+- `duration_ms` é o tempo que a tarefa levou para aquela tabela, em milissegundos, e só aparece no `FINISHED`. Na Gold a avaliação é uma só e serve às duas tabelas, então o tempo dela entra na `item_reconciliation`. Na geração é o passo inteiro. No `FAILED` é o tempo desde o começo da tarefa, sem contagens nem tamanho.
+- O SLO-02 continua saindo dos `event_ts`: o `STARTED` é gravado antes da tarefa e não mudou.
+
+**Tentativas.** O serverless refaz sozinho a tarefa que falha (auto-otimização, ligada por padrão) com o mesmo `job_run_id`, então o mesmo (execução, tarefa, tabela, fase) pode aparecer mais de uma vez. A coluna `attempt` as distingue: o gravador a conta no `STARTED`, como 1 mais a maior tentativa já gravada para o mesmo `job_run_id` e a mesma `task_key`, e todas as linhas da tentativa levam o mesmo número. Sem `job_run_id` (execução manual) ela fica nula. Se o gravador não conseguir ler a tabela para contar, a tarefa não roda (a mesma regra da F6 para o `STARTED`).
+
+**Tabela que já existe.** As linhas gravadas antes da RECON-58 ficam com `attempt` e `duration_ms` nulos. A `init_landing` acrescenta as duas colunas à tabela já criada (`ALTER TABLE … ADD COLUMNS`) e para com erro se as colunas dela não forem o começo das do modelo, porque a gravação é por posição.
 
 | Coluna | Tipo | Descrição |
 |---|---|---|
@@ -449,16 +467,19 @@ O serverless refaz sozinho a tarefa que falha (auto-otimização, ligada por pad
 | `phase` | string | `STARTED` ou `FINISHED` |
 | `status` | string | `SUCCESS` ou `FAILED`; nulo em `STARTED` |
 | `event_ts` | timestamp | |
-| `rows_read`, `rows_written`, `rows_quarantined`, `rows_duplicate` | bigint | preenchidos na O1 |
-| `table_size_bytes` | bigint | preenchido na O1 |
+| `rows_read`, `rows_written`, `rows_duplicate` | bigint | o que cada etapa conta está na tabela acima; só em `FINISHED` com `SUCCESS` |
+| `rows_quarantined` | bigint | nulo até a RECON-44 |
+| `table_size_bytes` | bigint | tamanho da tabela depois da tarefa; só em `FINISHED` com `SUCCESS` |
 | `error_message` | string | truncado |
+| `attempt` | bigint | tentativa da tarefa nesta execução do job; nulo sem `job_run_id` e nas linhas anteriores à RECON-58 |
+| `duration_ms` | bigint | tempo da tarefa para a tabela; só em `FINISHED` |
 
 | Indicador | De onde sai |
 |---|---|
 | SLO-01 (frescor do streaming) | Bronze: `ingested_at − source_file_modified_at` |
-| SLO-02 (duração do job) | `ops.executions`: do primeiro `STARTED` ao último `FINISHED` da execução |
-| SLO-03 (quarentena até 1%) | `ops.executions` e `silver.quarantine`: `rows_quarantined ÷ rows_read` nas tarefas da Silver |
-| SLO-04 (sucesso das execuções) | `ops.executions`: execuções sem `FAILED` nem `STARTED` sem par |
+| SLO-02 (duração do job) | `ops.executions`: do primeiro `STARTED` ao último `FINISHED` da execução, retentativas incluídas |
+| SLO-03 (quarentena até 1%) | `ops.executions` e `silver.quarantine`: `rows_quarantined ÷ rows_read` nas tarefas da Silver, a partir da RECON-44 (até lá `rows_quarantined` é nula) |
+| SLO-04 (sucesso das execuções) | `ops.executions`: a execução conta como sucesso se a última tentativa de cada tarefa terminou em `SUCCESS` em todas as tabelas, sem `STARTED` sem par; as tentativas anteriores que falharam continuam visíveis em `attempt` maior que 1 |
 | K8 (tempo de detecção) | Gold: `status_assigned_at − trigger_ingested_at` |
 
 O Volume `ops.checkpoints` guarda os checkpoints do streaming. O resultado por regra de qualidade (critério de aceite 9) vai para uma tabela própria em `ops`, desenhada nas histórias de qualidade do E9.
