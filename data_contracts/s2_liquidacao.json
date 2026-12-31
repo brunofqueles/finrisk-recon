@@ -1,0 +1,46 @@
+{
+  "contract_version": "1.0.0",
+  "source": "S2",
+  "landing_volume": "s2_liquidacao",
+  "generated_from": "src/recon/pipeline/sources.py",
+  "entities": [
+    {
+      "name": "settlement_lines",
+      "file_format": "csv",
+      "file_prefix": "s2",
+      "separator": ";",
+      "record_types": ["I", "A"],
+      "control_record_types": ["H", "T"],
+      "columns": [
+        {"position": 1, "name": "record_type", "type": "STRING", "required": true, "domain": ["I", "A"]},
+        {"position": 2, "name": "payment_id", "type": "STRING", "required": true},
+        {"position": 3, "name": "merchant_id", "type": "STRING", "required": false, "required_in": ["I"]},
+        {"position": 4, "name": "nsu", "type": "STRING", "required": false, "required_in": ["I"]},
+        {"position": 5, "name": "authorization_code", "type": "STRING", "required": false, "required_in": ["I"]},
+        {"position": 6, "name": "installment_number", "type": "INT", "required": false, "required_in": ["I"], "pattern": "^-?\\d+$"},
+        {"position": 7, "name": "adjustment_type", "type": "STRING", "required": false, "required_in": ["A"], "domain": ["CANCELLATION", "DEBIT_COMPENSATION"]},
+        {"position": 8, "name": "adjustment_seq", "type": "INT", "required": false, "required_in": ["A"], "pattern": "^-?\\d+$"},
+        {"position": 9, "name": "gross_amount", "type": "DECIMAL(18,2)", "required": false, "required_in": ["I"], "pattern": "^-?\\d+(\\.\\d{1,2})?$"},
+        {"position": 10, "name": "fee_amount", "type": "DECIMAL(18,2)", "required": false, "required_in": ["I"], "pattern": "^-?\\d+(\\.\\d{1,2})?$"},
+        {"position": 11, "name": "net_amount", "type": "DECIMAL(18,2)", "required": true, "pattern": "^-?\\d+(\\.\\d{1,2})?$"},
+        {"position": 12, "name": "payment_date", "type": "DATE", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        {"position": 13, "name": "payment_status", "type": "STRING", "required": true, "domain": ["SCHEDULED", "PAID", "POSTPONED"]},
+        {"position": 14, "name": "resend_flag", "type": "BOOLEAN", "required": true, "pattern": "^(true|false)$"}
+      ],
+      "grain": ["origin_key", "installment_number", "record_type", "adjustment_type", "adjustment_seq"],
+      "derived_keys": [
+        {"name": "transaction_key", "rule": "RN-01", "components": ["merchant_id", "nsu", "authorization_code"], "null_when_any_component_is_null": true},
+        {"name": "origin_key", "value": "transaction_key", "fallback_when_null": "PAYMENT:<payment_id>"}
+      ],
+      "rules": [
+        {"id": "RN-10", "type": "net_equals_gross_minus_fee", "record_type": "I", "gross": "gross_amount", "fee": "fee_amount", "net": "net_amount"}
+      ]
+    }
+  ],
+  "not_covered": [
+    "layout das linhas H e T (campos e totais de controle): decisão do modelo ainda em aberto",
+    "padrão completo do nome do arquivo (data e sequência): o contrato guarda só o prefixo",
+    "conteúdo que define duplicidade e nomes das tabelas (detalhes da ingestão, não da fonte)",
+    "descrições de negócio por coluna (dicionário de dados)"
+  ]
+}

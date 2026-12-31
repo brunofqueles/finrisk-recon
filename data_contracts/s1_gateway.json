@@ -1,0 +1,35 @@
+{
+  "contract_version": "1.0.0",
+  "source": "S1",
+  "landing_volume": "s1_gateway",
+  "generated_from": "src/recon/pipeline/sources.py",
+  "entities": [
+    {
+      "name": "events",
+      "file_format": "json",
+      "file_prefix": "s1",
+      "columns": [
+        {"name": "event_id", "type": "STRING", "required": true},
+        {"name": "merchant_id", "type": "STRING", "required": true},
+        {"name": "nsu", "type": "STRING", "required": true},
+        {"name": "authorization_code", "type": "STRING", "required": true},
+        {"name": "event_type", "type": "STRING", "required": true, "domain": ["AUTHORIZED", "CAPTURED", "CANCELLED", "REFUNDED"]},
+        {"name": "event_seq", "type": "INT", "required": true, "pattern": "^-?\\d+$"},
+        {"name": "event_time", "type": "TIMESTAMP", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+        {"name": "amount", "type": "DECIMAL(18,2)", "required": true, "pattern": "^-?\\d+(\\.\\d{1,2})?$"},
+        {"name": "product", "type": "STRING", "required": true, "domain": ["DEBIT", "CREDIT_CASH", "CREDIT_INSTALLMENT"]},
+        {"name": "brand", "type": "STRING", "required": true},
+        {"name": "installments", "type": "INT", "required": true, "pattern": "^-?\\d+$"}
+      ],
+      "grain": ["transaction_key", "event_type", "event_seq"],
+      "derived_keys": [
+        {"name": "transaction_key", "rule": "RN-01", "components": ["merchant_id", "nsu", "authorization_code"], "null_when_any_component_is_null": true}
+      ]
+    }
+  ],
+  "not_covered": [
+    "padrão completo do nome do arquivo (data e sequência): o contrato guarda só o prefixo",
+    "conteúdo que define duplicidade e nomes das tabelas (detalhes da ingestão, não da fonte)",
+    "descrições de negócio por coluna (dicionário de dados)"
+  ]
+}
