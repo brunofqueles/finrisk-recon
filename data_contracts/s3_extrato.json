@@ -1,0 +1,31 @@
+{
+  "contract_version": "1.0.0",
+  "source": "S3",
+  "landing_volume": "s3_extrato",
+  "generated_from": "src/recon/pipeline/sources.py",
+  "entities": [
+    {
+      "name": "bank_entries",
+      "file_format": "csv",
+      "file_prefix": "s3",
+      "separator": ";",
+      "record_types": ["E"],
+      "control_record_types": ["H", "T"],
+      "columns": [
+        {"position": 1, "name": "record_type", "type": "STRING", "required": true, "domain": ["E"]},
+        {"position": 2, "name": "bank_entry_id", "type": "STRING", "required": true},
+        {"position": 3, "name": "entry_date", "type": "DATE", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        {"position": 4, "name": "amount", "type": "DECIMAL(18,2)", "required": true, "pattern": "^-?\\d+(\\.\\d{1,2})?$"},
+        {"position": 5, "name": "payment_reference", "type": "STRING", "required": true},
+        {"position": 6, "name": "description", "type": "STRING", "required": false}
+      ],
+      "grain": ["bank_entry_id"]
+    }
+  ],
+  "not_covered": [
+    "layout das linhas H e T (campos e totais de controle): decisão do modelo ainda em aberto",
+    "padrão completo do nome do arquivo (data e sequência): o contrato guarda só o prefixo",
+    "conteúdo que define duplicidade e nomes das tabelas (detalhes da ingestão, não da fonte)",
+    "descrições de negócio por coluna (dicionário de dados)"
+  ]
+}

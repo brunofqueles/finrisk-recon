@@ -1,0 +1,60 @@
+{
+  "contract_version": "1.0.0",
+  "source": "S4",
+  "landing_volume": "s4_cadastros",
+  "generated_from": "src/recon/pipeline/sources.py",
+  "entities": [
+    {
+      "name": "merchants",
+      "file_format": "csv",
+      "file_prefix": "s4_merchants",
+      "separator": ";",
+      "header_line": "merchant_id;merchant_name;status;effective_from",
+      "columns": [
+        {"position": 1, "name": "merchant_id", "type": "STRING", "required": true},
+        {"position": 2, "name": "merchant_name", "type": "STRING", "required": true},
+        {"position": 3, "name": "status", "type": "STRING", "required": true, "domain": ["ACTIVE", "INACTIVE"]},
+        {"position": 4, "name": "effective_from", "type": "DATE", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+      ],
+      "grain": ["merchant_id", "effective_from"]
+    },
+    {
+      "name": "contracts",
+      "file_format": "csv",
+      "file_prefix": "s4_contracts",
+      "separator": ";",
+      "header_line": "merchant_id;product;brand;installments_from;installments_to;mdr_rate;first_settlement_days;installment_interval_days;day_count;effective_from",
+      "columns": [
+        {"position": 1, "name": "merchant_id", "type": "STRING", "required": true},
+        {"position": 2, "name": "product", "type": "STRING", "required": true, "domain": ["DEBIT", "CREDIT_CASH", "CREDIT_INSTALLMENT"]},
+        {"position": 3, "name": "brand", "type": "STRING", "required": true},
+        {"position": 4, "name": "installments_from", "type": "INT", "required": true, "pattern": "^-?\\d+$"},
+        {"position": 5, "name": "installments_to", "type": "INT", "required": true, "pattern": "^-?\\d+$"},
+        {"position": 6, "name": "mdr_rate", "type": "DECIMAL(9,6)", "required": true, "pattern": "^\\d+(\\.\\d{1,6})?$"},
+        {"position": 7, "name": "first_settlement_days", "type": "INT", "required": true, "pattern": "^-?\\d+$"},
+        {"position": 8, "name": "installment_interval_days", "type": "INT", "required": false, "pattern": "^-?\\d+$"},
+        {"position": 9, "name": "day_count", "type": "STRING", "required": true, "domain": ["BUSINESS", "CALENDAR"]},
+        {"position": 10, "name": "effective_from", "type": "DATE", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+      ],
+      "grain": ["merchant_id", "product", "brand", "installments_from", "effective_from"]
+    },
+    {
+      "name": "calendar",
+      "file_format": "csv",
+      "file_prefix": "s4_calendar",
+      "separator": ";",
+      "header_line": "calendar_date;is_business_day;holiday_name",
+      "columns": [
+        {"position": 1, "name": "calendar_date", "type": "DATE", "required": true, "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        {"position": 2, "name": "is_business_day", "type": "BOOLEAN", "required": true, "pattern": "^(true|false)$"},
+        {"position": 3, "name": "holiday_name", "type": "STRING", "required": false}
+      ],
+      "grain": ["calendar_date"]
+    }
+  ],
+  "not_covered": [
+    "padrão completo do nome do arquivo (data e sequência): o contrato guarda só o prefixo",
+    "conteúdo que define duplicidade e nomes das tabelas (detalhes da ingestão, não da fonte)",
+    "descrições de negócio por coluna (dicionário de dados)"
+  ]
+}
