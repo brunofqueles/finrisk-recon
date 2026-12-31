@@ -34,3 +34,4 @@ O identificador é `S` + número da sprint + sequencial (`S03-01`).
 | `sprint-04.md` | 30/11 a 04/12/2026 | S04-01 a S04-23 |
 | `sprint-05.md` | 07 a 11/12/2026 | S05-01 a S05-12 |
 | `sprint-06.md` | 14 a 18/12/2026 | S06-01 a S06-17 |
+| `sprint-07.md` | 28 a 31/12/2026 | S07-01 a S07-08 |
