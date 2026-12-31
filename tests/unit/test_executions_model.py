@@ -1,4 +1,5 @@
-"""Testes do modelo da `ops.executions`: colunas da seção 7.1 e destinos de cada tarefa (RECON-40)."""
+"""Testes do modelo da `ops.executions`: colunas da seção 7.1, destinos de cada tarefa (RECON-40) e
+as medidas da O1 (RECON-58)."""
 
 import importlib.util
 import re
@@ -11,6 +12,9 @@ from recon.pipeline.executions_model import (
     EXECUTIONS_TABLE,
     STAGES,
     TASK_TARGETS,
+    TableMeasure,
+    elapsed_ms,
+    missing_columns,
     targets_for,
 )
 
@@ -44,7 +48,74 @@ def test_columns_follow_section_7_1_of_the_data_model():
         ("rows_duplicate", "BIGINT"),
         ("table_size_bytes", "BIGINT"),
         ("error_message", "STRING"),
+        ("attempt", "BIGINT"),
+        ("duration_ms", "BIGINT"),
     )
+
+
+def test_the_columns_of_the_first_version_stay_first_so_old_tables_can_be_extended():
+    names = [name for name, _ in EXECUTION_COLUMNS]
+
+    assert names[:16] == [
+        "job_id",
+        "job_run_id",
+        "task_key",
+        "stage",
+        "source",
+        "target_table",
+        "reference_date",
+        "phase",
+        "status",
+        "event_ts",
+        "rows_read",
+        "rows_written",
+        "rows_quarantined",
+        "rows_duplicate",
+        "table_size_bytes",
+        "error_message",
+    ]
+    assert names[16:] == ["attempt", "duration_ms"]
+
+
+def test_missing_columns_of_a_table_that_has_the_first_sixteen():
+    names = [name for name, _ in EXECUTION_COLUMNS][:16]
+
+    assert missing_columns(names) == (("attempt", "BIGINT"), ("duration_ms", "BIGINT"))
+
+
+def test_missing_columns_of_a_table_that_is_complete_is_empty():
+    assert missing_columns([name for name, _ in EXECUTION_COLUMNS]) == ()
+
+
+def test_missing_columns_ignores_the_case_of_the_names():
+    names = [name.upper() for name, _ in EXECUTION_COLUMNS][:17]
+
+    assert missing_columns(names) == (("duration_ms", "BIGINT"),)
+
+
+@pytest.mark.parametrize(
+    "existing",
+    [
+        ["job_run_id", "job_id"],  # fora de ordem
+        ["job_id", "job_run_id", "coluna_a_mais"],  # coluna que o modelo não tem
+        [name for name, _ in EXECUTION_COLUMNS] + ["coluna_a_mais"],  # a mais, depois das do modelo
+    ],
+)
+def test_missing_columns_refuses_a_table_that_is_not_the_start_of_the_model(existing):
+    with pytest.raises(ValueError, match="não são o começo das do modelo"):
+        missing_columns(existing)
+
+
+def test_a_measure_defaults_to_nothing_measured():
+    measure = TableMeasure()
+
+    assert (measure.duration_ms, measure.rows_read) == (None, None)
+    assert (measure.rows_written, measure.rows_duplicate) == (None, None)
+
+
+def test_elapsed_ms_is_the_rounded_difference_in_milliseconds():
+    assert elapsed_ms(10.0, lambda: 12.3456) == 2346
+    assert elapsed_ms(10.0, lambda: 10.0) == 0
 
 
 def test_only_the_data_tasks_record():

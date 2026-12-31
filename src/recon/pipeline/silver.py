@@ -25,6 +25,8 @@ Limites desta versão:
   `source_record_id`: estável, mas arbitrário.
 """
 
+from typing import NamedTuple
+
 from pyspark.sql import Column, DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
@@ -35,6 +37,9 @@ from recon.pipeline.sources import (
     TYPE_FORMATS,
     Source,
 )
+
+ORIGINAL = "ORIGINAL"
+DUPLICATE = "DUPLICATE"
 
 DELIVERY_ORDER = [
     "reference_date",
@@ -253,7 +258,7 @@ def classify(rows: DataFrame) -> DataFrame:
     same_content = F.col("content_hash") == F.col("first_hash")
     no_text = F.lit(None).cast("string")
     return (
-        ranked.withColumn("record_role", F.when(is_first, "ORIGINAL").otherwise("DUPLICATE"))
+        ranked.withColumn("record_role", F.when(is_first, ORIGINAL).otherwise(DUPLICATE))
         .withColumn(
             "duplicate_kind",
             F.when(is_first, no_text).when(same_content, "REPETICAO").otherwise("CONFLITO"),
@@ -332,19 +337,38 @@ def plan_rows(new_rows: DataFrame, existing: DataFrame, source: Source, run_id: 
     )
 
 
-def append_rows(plan: DataFrame, target: str) -> int:
-    """Acrescenta o plano à tabela da Silver. Devolve quantas linhas entraram."""
-    written = plan.count()
+class LoadResult(NamedTuple):
+    """O que uma carga da Silver mediu (RECON-58)."""
+
+    read: int  # registros de dados da Bronze que ainda não estavam na Silver
+    written: int  # linhas que entraram na Silver, incluindo as reclassificadas
+    duplicates: int  # das que entraram, as classificadas como `DUPLICATE`
+
+
+def append_rows_counted(plan: DataFrame, target: str) -> tuple[int, int]:
+    """Acrescenta o plano à tabela da Silver. Devolve (linhas que entraram, quantas `DUPLICATE`)."""
+    by_role = {
+        row["record_role"]: row["count"] for row in plan.groupBy("record_role").count().collect()
+    }
+    written = sum(by_role.values())
     if written:
         plan.write.mode("append").insertInto(target)
-    return written
+    return written, by_role.get(DUPLICATE, 0)
+
+
+def append_rows(plan: DataFrame, target: str) -> int:
+    """Acrescenta o plano à tabela da Silver. Devolve quantas linhas entraram."""
+    return append_rows_counted(plan, target)[0]
 
 
 def load_entity(
     spark: SparkSession, source: Source, bronze_table: str, silver_table: str, run_id: str
-) -> int:
+) -> LoadResult:
     """Da Bronze à Silver de uma entidade: só o que ainda não está na Silver é interpretado."""
     existing = spark.table(silver_table)
     pending = select_new_rows(read_bronze(spark, bronze_table), existing)
-    plan = plan_rows(prepare_rows(pending, source), existing, source, run_id)
-    return append_rows(plan, silver_table)
+    prepared = prepare_rows(pending, source)
+    read = prepared.count()
+    plan = plan_rows(prepared, existing, source, run_id)
+    written, duplicates = append_rows_counted(plan, silver_table)
+    return LoadResult(read, written, duplicates)

@@ -23,6 +23,7 @@ pytest.importorskip("pyspark")
 from pyspark import cloudpickle  # noqa: E402
 
 from recon.pipeline import bronze, ddl, silver  # noqa: E402
+from recon.pipeline.executions_model import targets_for  # noqa: E402
 from recon.pipeline.sources import S1_GATEWAY_EVENTS  # noqa: E402
 from recon.tasks import generate_debit, ingest_s1  # noqa: E402
 from recon.tasks.init_landing import SOURCE_VOLUMES  # noqa: E402
@@ -80,7 +81,12 @@ def put(directory, name, *lines):
 
 
 def ingest(spark):
-    ingest_s1.run(spark, SimpleNamespace(catalog=CATALOG))
+    return ingest_s1.run(spark, SimpleNamespace(catalog=CATALOG))
+
+
+def counts(measure):
+    """O que a tarefa mediu de uma tabela: (lidas, gravadas, duplicadas)."""
+    return (measure.rows_read, measure.rows_written, measure.rows_duplicate)
 
 
 def create_tables(spark):
@@ -491,6 +497,52 @@ def test_cold_start_creates_the_tables_and_loads_the_bronze_and_the_silver(spark
     assert count(spark, SILVER_TABLE) == 3
     assert count(spark, CURRENT_VIEW) == 3
     assert {row["record_role"] for row in table(spark, SILVER_TABLE).collect()} == {"ORIGINAL"}
+
+
+def test_the_task_measures_exactly_the_tables_it_declares_to_the_recorder(spark, landing):
+    put(landing.s1, FILE_1, make_line())
+
+    measures = ingest(spark)
+
+    assert set(measures) == {target.table for target in targets_for("ingest_s1")}
+    for measure in measures.values():
+        assert isinstance(measure.duration_ms, int)
+        assert measure.duration_ms >= 0
+
+
+def test_the_first_run_measures_what_entered_each_table_and_the_stream_does_not_say_what_it_read(
+    spark, landing
+):
+    put(landing.s1, FILE_1, make_line(), make_line(event_type="CAPTURED"))
+    put(landing.s1, FILE_2, make_line(event_id="EVT-2", nsu="N2"))
+
+    measures = ingest(spark)
+
+    assert counts(measures[BRONZE_TABLE]) == (None, 3, None)
+    assert counts(measures[SILVER_TABLE]) == (3, 3, 0)
+
+
+def test_the_second_run_writes_nothing_and_finds_nothing_new_for_the_silver(spark, landing):
+    put(landing.s1, FILE_1, make_line())
+    ingest(spark)
+
+    measures = ingest(spark)
+
+    assert counts(measures[BRONZE_TABLE]) == (None, 0, None)
+    assert counts(measures[SILVER_TABLE]) == (0, 0, 0)
+
+
+def test_a_repetition_in_a_later_file_is_counted_as_a_duplicate_written_to_the_silver(
+    spark, landing
+):
+    put(landing.s1, FILE_1, make_line())
+    ingest(spark)
+    put(landing.s1, FILE_NEXT_DAY, make_line(event_id="EVT-OUTRO"))
+
+    measures = ingest(spark)
+
+    assert counts(measures[BRONZE_TABLE]) == (None, 1, None)
+    assert counts(measures[SILVER_TABLE]) == (1, 1, 1)
 
 
 def test_second_run_with_the_same_files_writes_nothing(spark, landing):

@@ -1,17 +1,22 @@
-"""Modelo da tabela de execuções `ops.executions` (RECON-40).
+"""Modelo da tabela de execuções `ops.executions` (RECON-40 e RECON-58).
 
 Segue a decisão 1.8 e a seção 7.1 do modelo de dados: a tabela é append-only e tem uma linha por
 (tarefa × tabela de destino × fase). Cada tarefa de dados grava `STARTED` ao começar e `FINISHED`
 (`SUCCESS` ou `FAILED`) ao terminar. Uma tarefa que morre sem terminar deixa um `STARTED` sem par,
 e isso conta como falha no SLO-04.
 
-A F6 preenche identificação, tempo e status. As colunas de contagem e de bytes existem e ficam
-nulas até a O1 (RECON-58), que as preenche sem mudar o esquema (critério de aceite 12 do Charter).
+A F6 (RECON-40) preencheu identificação, tempo e status. A O1 (RECON-58) preenche as contagens e
+os bytes e acrescenta duas colunas no fim da tabela: `attempt` (a tentativa da tarefa na execução,
+porque o serverless refaz sozinho a tarefa que falha) e `duration_ms` (o tempo de cada tabela, só
+no `FINISHED`). Elas vão no fim porque a gravação é por posição (`insertInto`) e a tabela que já
+existe no `dev` só pode ganhar colunas no final.
 
-Este módulo só tem constantes, sem Spark: a `init_landing` o usa para criar a tabela e o runner,
-para saber em que tabelas cada tarefa grava.
+Este módulo não usa Spark: a `init_landing` o usa para criar e migrar a tabela, o gravador, para
+montar as linhas, e as tarefas, para devolver o que mediram.
 """
 
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from recon.pipeline.gold_model import ITEM_TABLE, PAYMENT_TABLE
@@ -44,7 +49,47 @@ EXECUTION_COLUMNS = (
     ("rows_duplicate", "BIGINT"),
     ("table_size_bytes", "BIGINT"),
     ("error_message", "STRING"),
+    # Acrescentadas pela O1 (RECON-58), sempre no fim.
+    ("attempt", "BIGINT"),
+    ("duration_ms", "BIGINT"),
 )
+
+
+@dataclass(frozen=True)
+class TableMeasure:
+    """O que a tarefa mediu de uma tabela de destino. `None` quer dizer que não mediu.
+
+    `rows_read`, `rows_written` e `rows_duplicate` seguem a seção 7.1: o que cada etapa conta está
+    lá. `rows_quarantined` não aparece porque a quarentena ainda não existe (RECON-44). O tamanho
+    da tabela não vem daqui: o gravador o lê depois da tarefa.
+    """
+
+    duration_ms: int | None = None
+    rows_read: int | None = None
+    rows_written: int | None = None
+    rows_duplicate: int | None = None
+
+
+def elapsed_ms(started: float, now: Callable[[], float] = time.monotonic) -> int:
+    """Milissegundos desde `started` (um valor de `time.monotonic()`)."""
+    return round((now() - started) * 1000)
+
+
+def missing_columns(existing: Sequence[str]) -> tuple[tuple[str, str], ...]:
+    """As colunas do modelo que a tabela já criada ainda não tem, na ordem do modelo.
+
+    A gravação é por posição, então as colunas da tabela têm de ser um começo das do modelo: só
+    se acrescenta no fim. Qualquer outra diferença (coluna fora de ordem, a mais ou renomeada) é
+    erro, em vez de gravar valores na coluna errada.
+    """
+    names = [name for name, _ in EXECUTION_COLUMNS]
+    present = [column.lower() for column in existing]
+    if present != names[: len(present)]:
+        raise ValueError(
+            f"as colunas de {EXECUTIONS_TABLE} não são o começo das do modelo (seção 7.1): "
+            f"tabela {list(existing)}, modelo {names}"
+        )
+    return EXECUTION_COLUMNS[len(present) :]
 
 
 @dataclass(frozen=True)

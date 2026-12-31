@@ -189,6 +189,85 @@ def test_the_run_is_recorded_as_started_and_finished_for_each_gold_table(spark, 
     assert {r["reference_date"] for r in rows} == {date(2026, 12, 2)}
 
 
+def finished_by_table(spark):
+    """As linhas FINISHED da `ops.executions` local, por tabela de destino."""
+    rows = spark.table(f"{CATALOG}.ops.executions").filter("phase = 'FINISHED'").collect()
+    return {row["target_table"]: row for row in rows}
+
+
+def test_the_finished_rows_carry_what_was_evaluated_and_what_the_merge_wrote(spark, silver, merges):
+    silver(**settled())
+
+    run(spark)
+
+    rows = finished_by_table(spark)
+    item, payment = rows["gold.item_reconciliation"], rows["gold.payment_reconciliation"]
+    assert (item["rows_read"], item["rows_written"]) == (2, 2)
+    assert (payment["rows_read"], payment["rows_written"]) == (1, 1)
+    assert item["rows_duplicate"] is None
+    assert item["rows_quarantined"] is None
+    assert item["duration_ms"] >= 0
+    assert payment["duration_ms"] >= 0
+
+
+def test_the_rows_written_are_the_inserted_plus_the_updated_of_the_merge(
+    spark, silver, monkeypatch
+):
+    silver(**settled())
+    monkeypatch.setattr(gold, "merge_into", lambda *args: {"inserted": 1, "updated": 4})
+
+    run(spark)
+
+    rows = finished_by_table(spark)
+    assert rows["gold.item_reconciliation"]["rows_written"] == 5
+    assert rows["gold.payment_reconciliation"]["rows_written"] == 5
+    assert rows["gold.item_reconciliation"]["rows_read"] == 2
+
+
+def test_a_table_that_cannot_be_sized_is_recorded_without_size_and_the_task_still_succeeds(
+    spark, silver, merges, capsys
+):
+    # A Gold local é Parquet: o `DESCRIBE DETAIL` só existe no Delta, então o tamanho fica nulo.
+    silver(**settled())
+
+    run(spark)
+
+    rows = finished_by_table(spark)
+    assert {row["status"] for row in rows.values()} == {"SUCCESS"}
+    assert {row["table_size_bytes"] for row in rows.values()} == {None}
+    assert "não mediu o tamanho de gold.item_reconciliation" in capsys.readouterr().out
+
+
+def test_a_failed_run_records_the_duration_and_no_counts(spark, silver, merges):
+    silver(**settled() | {"s3": []})
+
+    with pytest.raises(gold.UnhandledCasesError):
+        run(spark, reference_date="2026-12-04")
+
+    for row in finished_by_table(spark).values():
+        assert row["status"] == "FAILED"
+        assert row["duration_ms"] >= 0
+        assert (row["rows_read"], row["rows_written"], row["table_size_bytes"]) == (None,) * 3
+
+
+def test_a_retry_in_the_same_run_is_attempt_two(spark, silver, merges):
+    silver(**settled() | {"s3": []})
+    arguments = {"task_name": "build_gold", "catalog": CATALOG, "job_id": "11", "job_run_id": "22"}
+
+    with pytest.raises(gold.UnhandledCasesError):
+        run_task(spark, reference_date="2026-12-04", **arguments)
+    silver(**settled())
+    run_task(spark, reference_date="2026-12-02", **arguments)
+
+    rows = spark.table(f"{CATALOG}.ops.executions").collect()
+    assert {(r["phase"], r["status"], r["attempt"]) for r in rows} == {
+        ("STARTED", None, 1),
+        ("FINISHED", "FAILED", 1),
+        ("STARTED", None, 2),
+        ("FINISHED", "SUCCESS", 2),
+    }
+
+
 def test_an_unhandled_case_is_recorded_as_failed_with_its_reason(spark, silver, merges):
     silver(**settled() | {"s3": []})
 

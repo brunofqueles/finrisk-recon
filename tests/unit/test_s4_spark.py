@@ -17,6 +17,7 @@ from recon.generator import files  # noqa: E402
 from recon.generator.business_calendar import calendar_days  # noqa: E402
 from recon.generator.merchants import make_contracts, make_merchants  # noqa: E402
 from recon.pipeline import bronze, ddl, silver  # noqa: E402
+from recon.pipeline.executions_model import targets_for  # noqa: E402
 from recon.pipeline.sources import CALENDAR, CONTRACTS, MERCHANTS, S4_SOURCES  # noqa: E402
 from recon.tasks import ingest_s4  # noqa: E402
 
@@ -58,7 +59,12 @@ def merchants_file(directory, sequence, *rows, day="20261201"):
 
 
 def ingest(spark):
-    ingest_s4.run(spark, SimpleNamespace(catalog=CATALOG))
+    return ingest_s4.run(spark, SimpleNamespace(catalog=CATALOG))
+
+
+def counts(measure):
+    """O que a tarefa mediu de uma tabela: (lidas, gravadas, duplicadas)."""
+    return (measure.rows_read, measure.rows_written, measure.rows_duplicate)
 
 
 def table(spark, name):
@@ -426,6 +432,55 @@ def test_second_run_with_the_same_files_writes_nothing(spark, volume):
     assert [row[2] for row in roles(spark)] == [1]
 
 
+def test_the_task_measures_exactly_the_tables_it_declares_to_the_recorder(spark, volume):
+    merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01")
+
+    measures = ingest(spark)
+
+    assert set(measures) == {target.table for target in targets_for("ingest_s4")}
+    for measure in measures.values():
+        assert isinstance(measure.duration_ms, int)
+        assert measure.duration_ms >= 0
+
+
+def test_the_first_run_measures_the_lines_read_and_the_rows_written_of_each_table(spark, volume):
+    merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01", "M2;Loja Dois;ACTIVE;2026-12-01")
+    put(volume, "s4_calendar_20261201_000001.csv", CALENDAR.header, "2026-12-25;false;Natal")
+
+    measures = ingest(spark)
+
+    # Na Bronze entra a linha de cabeçalho; na Silver, só os registros.
+    assert counts(measures["bronze.s4_merchants"]) == (3, 3, None)
+    assert counts(measures["bronze.s4_calendar"]) == (2, 2, None)
+    assert counts(measures["bronze.s4_contracts"]) == (0, 0, None)
+    assert counts(measures["silver.s4_merchants"]) == (2, 2, 0)
+    assert counts(measures["silver.s4_calendar"]) == (1, 1, 0)
+    assert counts(measures["silver.s4_contracts"]) == (0, 0, 0)
+
+
+def test_the_second_run_reads_the_files_again_but_writes_nothing(spark, volume):
+    merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01")
+    ingest(spark)
+
+    measures = ingest(spark)
+
+    assert counts(measures["bronze.s4_merchants"]) == (2, 0, None)
+    assert counts(measures["silver.s4_merchants"]) == (0, 0, 0)
+
+
+def test_a_repetition_in_a_later_file_is_counted_as_a_duplicate_written_to_the_silver(
+    spark, volume
+):
+    merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01")
+    ingest(spark)
+    merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01", day="20261202")
+
+    measures = ingest(spark)
+
+    assert counts(measures["bronze.s4_merchants"]) == (4, 2, None)
+    assert counts(measures["silver.s4_merchants"]) == (1, 1, 1)
+
+
 def test_a_new_file_adds_only_its_own_rows(spark, volume):
     merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01")
     ingest(spark)
@@ -472,7 +527,7 @@ def test_a_file_that_arrives_late_but_is_earlier_in_the_delivery_order_takes_ove
     assert [r[3] for r in roles(spark)] == ["ORIGINAL"]
 
     merchants_file(volume, 1, "M1;Loja Um;ACTIVE;2026-12-01", day="20261201")
-    ingest(spark)
+    measures = ingest(spark)
 
     rows = table(spark, "silver.s4_merchants").orderBy("source_file", "record_rev").collect()
     assert [(r["source_file"][-19:-11], r["record_rev"], r["record_role"]) for r in rows] == [
@@ -481,6 +536,8 @@ def test_a_file_that_arrives_late_but_is_earlier_in_the_delivery_order_takes_ove
         ("20261202", 2, "DUPLICATE"),
     ]
     assert table(spark, "silver.s4_merchants_current").collect()[0]["status"] == "ACTIVE"
+    # Uma linha nova lida; duas gravadas (a nova e a revisão 2 da que mudou de papel); uma duplicata.
+    assert counts(measures["silver.s4_merchants"]) == (1, 2, 1)
 
 
 def test_two_versions_of_a_merchant_with_different_start_dates_are_two_grains(spark, volume):

@@ -11,6 +11,7 @@ reescreve os mesmos arquivos com o mesmo conteúdo. A data de referência vem do
 nunca de `current_date()` (ADR-0003, regra comum 1).
 """
 
+import time
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from recon.generator.business_calendar import calendar_days, is_business_day
 from recon.generator.merchants import make_contracts, make_merchants
 from recon.generator.settlement import build_credits, build_items
 from recon.generator.transactions import make_transactions
+from recon.pipeline.executions_model import TableMeasure, elapsed_ms
 
 VOLUMES_ROOT = Path("/Volumes")
 DEFAULT_MERCHANT_COUNT = 200
@@ -108,7 +110,8 @@ def generate(
     return written
 
 
-def run(spark, context) -> None:
+def run(spark, context) -> dict[str | None, TableMeasure]:
+    started = time.monotonic()
     written = generate(
         catalog=context.catalog,
         reference_date=context.reference_date,
@@ -118,3 +121,5 @@ def run(spark, context) -> None:
     )
     for path in written:
         print(f"gravado: {path}")
+    # A geração não grava em tabela: a medida é do passo inteiro, sem contagem (RECON-58).
+    return {None: TableMeasure(duration_ms=elapsed_ms(started))}

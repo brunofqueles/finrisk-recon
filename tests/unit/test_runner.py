@@ -56,8 +56,8 @@ class FakeRecorder:
         if FakeRecorder.fail_on == "started":
             raise RuntimeError("telemetria fora do ar")
 
-    def finished(self, error=None):
-        FakeRecorder.events.append(("finished", error))
+    def finished(self, measures=None, *, error=None):
+        FakeRecorder.events.append(("finished", measures, error))
         if FakeRecorder.fail_on == "finished":
             raise RuntimeError("telemetria fora do ar")
 
@@ -68,12 +68,13 @@ def telemetry(monkeypatch):
     FakeRecorder.events = []
     FakeRecorder.fail_on = None
     monkeypatch.setattr(runner, "ExecutionRecorder", FakeRecorder)
-    outcome = SimpleNamespace(error=None)
+    outcome = SimpleNamespace(error=None, measures={"gold.item_reconciliation": "medida"})
 
     def run(spark, context):
         FakeRecorder.events.append(("ran",))
         if outcome.error is not None:
             raise outcome.error
+        return outcome.measures
 
     monkeypatch.setattr(runner.importlib, "import_module", lambda name: SimpleNamespace(run=run))
     return outcome
@@ -102,7 +103,15 @@ def test_a_data_task_records_started_before_and_finished_after_the_run(telemetry
         "22",
         targets_for("build_gold"),
     )
-    assert FakeRecorder.events[-1] == ("finished", None)
+    assert FakeRecorder.events[-1] == ("finished", telemetry.measures, None)
+
+
+def test_what_the_task_measured_is_what_finished_records(telemetry):
+    telemetry.measures = {"silver.s1_gateway_events": "medida do silver", None: "medida"}
+
+    run_task(FakeSpark(), task_name="ingest_s1", catalog="recon_dev", job_run_id="22")
+
+    assert FakeRecorder.events[-1] == ("finished", telemetry.measures, None)
 
 
 @pytest.mark.parametrize("task_name", ["smoke", "init_landing"])
@@ -127,7 +136,7 @@ def test_a_failed_task_records_finished_with_the_error_and_raises_it(telemetry):
         )
 
     assert steps() == ["created", "started", "ran", "finished"]
-    assert FakeRecorder.events[-1] == ("finished", raised.value)
+    assert FakeRecorder.events[-1] == ("finished", None, raised.value)
 
 
 def test_if_started_cannot_be_recorded_the_task_does_not_run(telemetry):
